@@ -1,11 +1,39 @@
 // All sounds are made on the fly with WebAudio, so nothing needs downloading.
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
-let enabled = true;
+let enabled = true; // the player's own sound button
+let hostMuted = false; // OpenGame's mute button
+let hostPaused = false; // OpenGame paused the game (tab hidden, overlay, poster before Play)
+let listener: (() => void) | null = null;
+
+/** True when sound should play right now. */
+export function audible() {
+  return enabled && !hostMuted && !hostPaused;
+}
+
+function apply() {
+  if (master && ctx) {
+    master.gain.cancelScheduledValues(ctx.currentTime);
+    master.gain.setTargetAtTime(audible() ? 0.5 : 0, ctx.currentTime, 0.02);
+  }
+  listener?.();
+}
 
 export function setSound(on: boolean) {
   enabled = on;
-  if (master) master.gain.value = on ? 0.5 : 0;
+  apply();
+}
+
+/** OpenGame's page asks for silence or pause. */
+export function setHost(o: { muted?: boolean; paused?: boolean }) {
+  if (o.muted !== undefined) hostMuted = o.muted;
+  if (o.paused !== undefined) hostPaused = o.paused;
+  apply();
+}
+
+/** The music follows this, so it stops and starts with the sound state. */
+export function onAudibleChange(fn: () => void) {
+  listener = fn;
 }
 
 export function unlockAudio() {
@@ -17,12 +45,12 @@ export function unlockAudio() {
   if (!AC) return;
   ctx = new AC();
   master = ctx.createGain();
-  master.gain.value = enabled ? 0.5 : 0;
+  master.gain.value = audible() ? 0.5 : 0;
   master.connect(ctx.destination);
 }
 
 function tone(freq: number, dur: number, o: { type?: OscillatorType; vol?: number; at?: number; slide?: number; attack?: number } = {}) {
-  if (!ctx || !master || !enabled) return;
+  if (!ctx || !master || !audible()) return;
   const t = ctx.currentTime + (o.at || 0);
   const osc = ctx.createOscillator();
   const g = ctx.createGain();
@@ -39,7 +67,7 @@ function tone(freq: number, dur: number, o: { type?: OscillatorType; vol?: numbe
 }
 
 function noise(dur: number, vol = 0.15, at = 0, hp = 800) {
-  if (!ctx || !master || !enabled) return;
+  if (!ctx || !master || !audible()) return;
   const t = ctx.currentTime + at;
   const len = Math.floor(ctx.sampleRate * dur);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);

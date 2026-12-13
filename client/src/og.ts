@@ -1,44 +1,48 @@
-// A thin, optional bridge to the OpenGame SDK. When the game runs on OpenGame, the SDK is on the
-// page as window.OpenGame.og; anywhere else (GitHub Pages, local dev) every call here is a no-op,
-// so the same build works in both places. Nothing here is required for the game to play.
+// The bridge to OpenGame, through the official SDK (@opengamehq/sdk, shipped in the bundle so an
+// outage can't take it away). On OpenGame it reports when the game is playable, follows the
+// page's pause and mute buttons, reads invite links and posts best scores. Anywhere else
+// (GitHub Pages, local dev) og.init() resolves at once with connected false and every call
+// here is a no-op, so the same build works in both places. The game never waits on it.
+import { og } from '@opengamehq/sdk';
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type Result<T> = { ok: true; value: T } | { ok: false; error?: string; reason?: string };
 export type BoardRow = { rank: number; name: string; score: number };
 
 export const BEST_BOARD = 'best_score';
 
-function sdk(): any {
-  return typeof window !== 'undefined' ? (window as any).OpenGame?.og ?? null : null;
-}
-
 let initPromise: Promise<boolean> | null = null;
-let readySent = false;
 
-/** Starts the SDK handshake once. Resolves true when the game is running on OpenGame with the SDK. */
+/** Starts the SDK handshake once. Resolves true when the game is running on OpenGame. */
 export function ogInit(): Promise<boolean> {
   if (initPromise) return initPromise;
-  const og = sdk();
-  if (!og || typeof og.init !== 'function') return (initPromise = Promise.resolve(false));
-  initPromise = Promise.race([
-    Promise.resolve(og.init()).then(
-      () => true,
-      () => false,
-    ),
-    new Promise<boolean>((r) => setTimeout(() => r(false), 6000)),
-  ]);
+  initPromise = og.init().then(
+    (env) => !!env?.connected,
+    () => false,
+  );
   return initPromise;
 }
 
-/** Tells OpenGame the game is playable. Call once the menu is on screen. */
+/** Tells OpenGame the game is playable. Call once, on the first frame the player can act in. */
 export function ogReady() {
-  if (readySent) return;
-  readySent = true;
+  try {
+    og.ready();
+  } catch {
+    /* the game works without it */
+  }
+}
+
+/**
+ * Follows OpenGame's pause (tab hidden, page overlay, the poster before Play) and its mute
+ * button. Each listener gets the current state at once, then every change. Outside OpenGame
+ * nothing is called.
+ */
+export function ogWatchHost(onPause: (paused: boolean) => void, onMute: (muted: boolean) => void) {
   void ogInit().then((on) => {
+    if (!on) return;
     try {
-      if (on) sdk()?.ready?.();
+      og.onPause(onPause);
+      og.audio.onHostMute(onMute);
     } catch {
-      /* the game works without it */
+      /* older page: nothing to follow */
     }
   });
 }
@@ -47,7 +51,7 @@ export function ogReady() {
 export async function ogInviteCode(): Promise<string | null> {
   if (!(await ogInit())) return null;
   try {
-    return sdk()?.invite?.code ?? null;
+    return og.invite.code ?? null;
   } catch {
     return null;
   }
@@ -56,16 +60,18 @@ export async function ogInviteCode(): Promise<string | null> {
 /** An OpenGame invite link for a room code, or null when not on OpenGame. */
 export function ogInviteLink(code: string): string | null {
   try {
-    return sdk()?.invite?.link?.(code) ?? null;
+    return og.invite.link(code) ?? null;
   } catch {
     return null;
   }
 }
 
-export async function ogSubmitScore(score: number, meta?: Record<string, string | number>) {
+/** Posts a match score to the best-score board. The SDK allows only a few meta keys, and short
+ * strings without long digit runs, so this sends the mode and a word for how the match ended. */
+export async function ogSubmitScore(score: number, meta?: { mode?: string; label?: string }) {
   if (!(await ogInit())) return;
   try {
-    const r: Result<unknown> = await sdk().leaderboard(BEST_BOARD).submit(Math.round(score), meta);
+    const r = await og.leaderboard(BEST_BOARD).submit(Math.round(score), meta);
     if (!r.ok) console.warn('OpenGame score not saved:', r.reason ?? r.error);
   } catch {
     /* scores are a bonus; never break the game over them */
@@ -76,7 +82,7 @@ export async function ogSubmitScore(score: number, meta?: Record<string, string 
 export async function ogTopScores(limit = 20): Promise<BoardRow[] | null> {
   if (!(await ogInit())) return null;
   try {
-    const r: Result<{ entries: any[] }> = await sdk().leaderboard(BEST_BOARD).top({ limit });
+    const r = await og.leaderboard(BEST_BOARD).top({ limit });
     if (!r.ok) return null;
     return r.value.entries.map((e) => ({ rank: e.rank, name: e.name ?? 'Guest', score: e.score }));
   } catch {

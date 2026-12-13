@@ -1,6 +1,6 @@
 // One interface for both ways to play: a local practice room in this tab, or a live room on the server.
 import { io, type Socket } from 'socket.io-client';
-import { Room, realClock } from '../../shared/room.ts';
+import { Room, type Clock } from '../../shared/room.ts';
 import { randomSeed } from '../../shared/rng.ts';
 import type { View } from '../../shared/types.ts';
 import { saveSession } from './profile.ts';
@@ -22,6 +22,8 @@ export interface Game {
   rematch(): Promise<Res>;
   speed(s: number): Promise<Res>;
   leave(): void;
+  /** Practice only: freeze the match while OpenGame pauses the game (tab hidden, page overlay). */
+  pause?(paused: boolean): void;
 }
 
 export type Res = { ok: boolean; error?: string; [k: string]: unknown };
@@ -40,16 +42,65 @@ class Emitter<T> {
   }
 }
 
+// A real-time clock that can stop. While paused no timer fires and the match's time stands
+// still; on resume every timer carries on with the time it had left.
+export class PausableClock implements Clock {
+  private paused = false;
+  private pausedAt = 0;
+  lost = 0; // ms spent paused so far
+  private nextId = 1;
+  private timers = new Map<number, { at: number; fn: () => void; h: ReturnType<typeof setTimeout> | null }>();
+  now() {
+    return (this.paused ? this.pausedAt : Date.now()) - this.lost;
+  }
+  setTimeout(fn: () => void, ms: number) {
+    const id = this.nextId++;
+    const t = { at: this.now() + Math.max(0, ms), fn, h: null as ReturnType<typeof setTimeout> | null };
+    this.timers.set(id, t);
+    if (!this.paused) this.arm(id);
+    return id;
+  }
+  clearTimeout(h: unknown) {
+    const t = this.timers.get(h as number);
+    if (t?.h) clearTimeout(t.h);
+    this.timers.delete(h as number);
+  }
+  setPaused(p: boolean) {
+    if (p === this.paused) return;
+    if (p) {
+      this.pausedAt = Date.now();
+      this.paused = true;
+      for (const t of this.timers.values()) {
+        if (t.h) clearTimeout(t.h);
+        t.h = null;
+      }
+    } else {
+      this.lost += Date.now() - this.pausedAt;
+      this.paused = false;
+      for (const id of this.timers.keys()) this.arm(id);
+    }
+  }
+  private arm(id: number) {
+    const t = this.timers.get(id);
+    if (!t) return;
+    t.h = setTimeout(() => {
+      this.timers.delete(id);
+      t.fn();
+    }, Math.max(0, t.at - this.now()));
+  }
+}
+
 // ---------------- practice: the same rules engine, running in this tab ----------------
 export function startPractice(o: { name: string; avatarSeed: number; bots: number; seed?: number; daily?: string | null }): Game {
   const views = new Emitter<View>();
   const states = new Emitter<ConnState>();
   let me = '';
   let push = false;
+  const clock = new PausableClock();
   const room: Room = new Room({
     code: o.daily ? 'DAILY' : 'PRACT',
     seed: o.seed ?? randomSeed(),
-    clock: realClock,
+    clock,
     practice: true,
     daily: o.daily ?? null,
     onChange: () => {
@@ -71,7 +122,10 @@ export function startPractice(o: { name: string; avatarSeed: number; bots: numbe
   return {
     mode: 'practice',
     state: 'local',
-    clockOffset: 0,
+    // deadlines are on the match clock, which falls behind real time by the time spent paused
+    get clockOffset() {
+      return -clock.lost;
+    },
     subscribe: (fn) => views.on(fn),
     onState: (fn) => states.on(fn),
     vote: (c) => ok(room.vote(me, c)),
@@ -83,6 +137,10 @@ export function startPractice(o: { name: string; avatarSeed: number; bots: numbe
     rematch: () => ok(room.rematch(me)),
     speed: (x) => ok(room.setSpeed(me, x)),
     leave: () => room.destroy(),
+    pause: (p) => {
+      clock.setPaused(p);
+      if (!p) views.emit(room.viewFor(me));
+    },
   };
 }
 

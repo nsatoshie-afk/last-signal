@@ -3,9 +3,9 @@ import type { View } from '../../shared/types.ts';
 import { cleanRoomCode } from '../../shared/room.ts';
 import { connectOnline, serverAvailable, startPractice, type ConnState, type Game } from './net.ts';
 import { dailySeed, loadProfile, loadSession, saveProfile, saveSession, todayKey, type Profile } from './profile.ts';
-import { setSound, unlockAudio, sfx } from './sound.ts';
+import { setHost, setSound, unlockAudio, sfx } from './sound.ts';
 import { music } from './music.ts';
-import { ogInviteCode, ogInviteLink, ogSubmitScore } from './og.ts';
+import { ogInviteCode, ogInviteLink, ogSubmitScore, ogWatchHost } from './og.ts';
 import { Home, HowToPlay, JoinRoom, Leaderboard, NameEntry, Stats } from './screens/Menus.tsx';
 import { GameScreen } from './screens/Game.tsx';
 
@@ -25,6 +25,22 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [joinCode, setJoinCode] = useState('');
   const recorded = useRef<string>('');
+  const gameRef = useRef<Game | null>(null);
+  const hostPaused = useRef(false);
+  gameRef.current = game;
+
+  // OpenGame's page can pause the game (tab hidden, its overlay open) and mute it.
+  // A practice match freezes; an online match carries on for the others, so only sound stops.
+  useEffect(() => {
+    ogWatchHost(
+      (paused) => {
+        hostPaused.current = paused;
+        setHost({ paused });
+        gameRef.current?.pause?.(paused);
+      },
+      (muted) => setHost({ muted }),
+    );
+  }, []);
 
   const update = useCallback((f: (p: Profile) => Profile) => {
     setProfile((p) => {
@@ -74,6 +90,7 @@ export function App() {
   }, []);
 
   function attach(g: Game) {
+    if (hostPaused.current) g.pause?.(true);
     setGame(g);
     g.subscribe(setView);
     g.onState((s) => setConn(s));
@@ -128,7 +145,7 @@ export function App() {
     recorded.current = key;
     const me = view.summary.ranking.find((r) => r.id === view.you);
     if (!me) return;
-    void ogSubmitScore(me.score, { mode: view.daily ? 'daily' : game.mode, place: me.place });
+    void ogSubmitScore(me.score, { mode: view.daily ? 'daily' : game.mode, label: view.summary.champion === view.you ? 'champion' : 'played' });
     const won = view.summary.champion === view.you;
     const fr = view.finalResult;
     update((p) => {
