@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Avatar, Logo } from '../ui/bits.tsx';
+import { IdleArena } from '../ui/ArenaScene.tsx';
 import { makeAvatar, cleanName, cleanRoomCode } from '../../../shared/room.ts';
 import { fetchLeaderboard } from '../net.ts';
 import { ACHIEVEMENTS, todayKey, type Profile } from '../profile.ts';
@@ -23,8 +24,13 @@ export function Home(p: {
   return (
     <div className="home">
       <div className="home-hero">
-        <Logo size={1.6} />
-        <p className="tagline">READ THE CROWD. TRUST YOUR INSTINCT. SURVIVE THE SIGNAL.</p>
+        <div className="hero-scene" aria-hidden="true">
+          <IdleArena />
+        </div>
+        <div className="hero-front">
+          <Logo size={1.6} />
+          <p className="tagline">READ THE CROWD. TRUST YOUR INSTINCT. SURVIVE THE SIGNAL.</p>
+        </div>
       </div>
       {p.profile.name && (
         <button className="whoami" onClick={p.onRename} title="Change name or avatar">

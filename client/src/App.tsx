@@ -90,8 +90,7 @@ export function App() {
     if (what === 'practice' || what === 'daily') {
       const daily = what === 'daily' ? todayKey() : null;
       const g = startPractice({ name: prof.name, avatarSeed: prof.avatarSeed, bots: daily ? 9 : 7, seed: daily ? dailySeed(daily) : undefined, daily });
-      attach(g);
-      await g.start();
+      attach(g); // opens the lobby with the bots, so you see the room before the match
       return;
     }
     if (what === 'join' && !code) {

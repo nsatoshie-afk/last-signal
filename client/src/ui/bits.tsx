@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Avatar as AvatarT, PublicPlayer } from '../../../shared/types.ts';
+import { Bust } from './Figure.tsx';
 
 export function Logo({ size = 1 }: { size?: number }) {
   return (
@@ -25,45 +26,9 @@ export function Logo({ size = 1 }: { size?: number }) {
   );
 }
 
-const SHAPES = [
-  'M50 6 L88 28 L88 72 L50 94 L12 72 L12 28 Z',
-  'M50 6 A44 44 0 1 1 49.9 6 Z',
-  'M50 4 L94 50 L50 96 L6 50 Z',
-  'M50 8 L94 86 L6 86 Z',
-  'M14 14 H86 V86 H14 Z',
-  'M32 6 H68 L94 32 V68 L68 94 H32 L6 68 V32 Z',
-];
-
+// Every avatar is now a head-and-shoulders crop of the player's arena character.
 export function Avatar({ a, size = 40, dim = false }: { a: AvatarT; size?: number; dim?: boolean }) {
-  const c1 = `hsl(${a.hue} 95% 62%)`;
-  const c2 = `hsl(${(a.hue + 50) % 360} 90% 40%)`;
-  const shape = SHAPES[a.shape % SHAPES.length];
-  const eyeY = a.shape === 3 ? 58 : 48;
-  return (
-    <svg width={size} height={size} viewBox="0 0 100 100" className={'avatar' + (dim ? ' dim' : '')} aria-hidden="true">
-      <defs>
-        <radialGradient id={`ag${a.seed}`} cx=".35" cy=".3" r=".9">
-          <stop offset="0" stopColor={c1} />
-          <stop offset="1" stopColor={c2} />
-        </radialGradient>
-      </defs>
-      <path d={shape} fill={`url(#ag${a.seed})`} stroke={c1} strokeWidth="3" />
-      {a.eyes === 0 && (
-        <>
-          <circle cx="36" cy={eyeY} r="7" fill="#05060d" />
-          <circle cx="64" cy={eyeY} r="7" fill="#05060d" />
-        </>
-      )}
-      {a.eyes === 1 && <rect x="26" y={eyeY - 5} width="48" height="10" rx="5" fill="#05060d" />}
-      {a.eyes === 2 && <circle cx="50" cy={eyeY} r="11" fill="#05060d" stroke="#fff" strokeWidth="3" />}
-      {a.eyes === 3 && (
-        <>
-          <path d={`M28 ${eyeY} l10 -6 l0 12 z`} fill="#05060d" />
-          <path d={`M72 ${eyeY} l-10 -6 l0 12 z`} fill="#05060d" />
-        </>
-      )}
-    </svg>
-  );
+  return <Bust a={a} size={size} dim={dim} />;
 }
 
 export function Wave({ wave, live = true }: { wave: number[]; live?: boolean }) {
@@ -81,21 +46,17 @@ export function Wave({ wave, live = true }: { wave: number[]; live?: boolean }) 
 }
 
 // Seconds left in the current phase, using the server's clock.
-export function useCountdown(deadline: number | null, offset: number) {
+// Ticks every `step` ms instead of every frame, so only the small parts that show time re-render.
+export function useCountdown(deadline: number | null, offset: number, step = 100) {
   const [now, setNow] = useState(() => Date.now() + offset);
   useEffect(() => {
     if (!deadline) return;
-    let raf = 0;
-    const loop = () => {
-      setNow(Date.now() + offset);
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [deadline, offset]);
+    setNow(Date.now() + offset);
+    const t = setInterval(() => setNow(Date.now() + offset), step);
+    return () => clearInterval(t);
+  }, [deadline, offset, step]);
   return deadline ? Math.max(0, deadline - now) : 0;
 }
-
 export function TimerBar({ msLeft, total, urgentAt = 3000 }: { msLeft: number; total: number; urgentAt?: number }) {
   const pct = total > 0 ? Math.max(0, Math.min(1, msLeft / total)) : 0;
   return (

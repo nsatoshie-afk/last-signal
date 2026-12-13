@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { View, PublicPlayer, RoundResult, SacrificeResult } from '../../../shared/types.ts';
 import { DEFAULT_TIMINGS } from '../../../shared/room.ts';
-import { Avatar, PlayerCard, TimerBar, Wave, useCountdown, Logo } from '../ui/bits.tsx';
+import { Avatar, PlayerCard, TimerBar, Wave, useCountdown, Logo, Lives } from '../ui/bits.tsx';
+import { ArenaScene } from '../ui/ArenaScene.tsx';
+import { Bust, FigureBody, lookFor } from '../ui/Figure.tsx';
+import { ShareRow, gameUrl } from '../ui/Share.tsx';
 import type { ConnState, Game } from '../net.ts';
 import { sfx } from '../sound.ts';
 
@@ -24,16 +27,18 @@ const SPECIAL_TEXT: Record<string, string> = {
   SACRIFICE: 'Nominate one player. They must escape the jammers.',
 };
 
+type Act = (f: () => Promise<any>) => void;
+
 export function GameScreen(p: { game: Game; view: View; conn: ConnState; sound: boolean; onSound: () => void; onLeave: () => void; onShare: (text: string) => void; inviteUrl: string | null }) {
   const { view, game } = p;
   const [err, setErr] = useState<string | null>(null);
-  const act = async (f: () => Promise<{ ok: boolean; error?: string }>) => {
+  const act: Act = async (f) => {
     const r = await f();
     setErr(r.ok ? null : r.error || 'That did not work.');
     if (!r.ok) setTimeout(() => setErr(null), 3500);
   };
   return (
-    <div className="game">
+    <div className={'game ph-' + view.phase}>
       <TopBar view={view} conn={p.conn} sound={p.sound} onSound={p.onSound} onLeave={p.onLeave} practice={game.mode === 'practice'} />
       {view.phase === 'lobby' && <Lobby view={view} game={game} act={act} inviteUrl={p.inviteUrl} onShare={p.onShare} />}
       {view.phase === 'ended' && <Winner view={view} game={game} act={act} onLeave={p.onLeave} onShare={p.onShare} />}
@@ -49,10 +54,8 @@ function TopBar({ view, conn, sound, onSound, onLeave, practice }: { view: View;
     <header className="topbar">
       <Logo size={0.55} />
       <div className="topbar-mid">
-        {view.phase !== 'lobby' && view.phase !== 'ended' && <span className="round">ROUND {view.round || 1}</span>}
-        {view.special !== 'NONE' && ['signal', 'voting', 'nominate', 'trial', 'reveal'].includes(view.phase) && <span className={'special s-' + view.special}>{SPECIAL_LABEL[view.special]}</span>}
         {view.daily && <span className="special s-daily">DAILY {view.daily}</span>}
-        {!practice && <span className="roomcode">ROOM {view.roomCode}</span>}
+        {!practice && view.phase !== 'lobby' && <span className="roomcode">ROOM {view.roomCode}</span>}
       </div>
       <div className="topbar-right">
         <span className={'conn c-' + conn}>
@@ -62,7 +65,7 @@ function TopBar({ view, conn, sound, onSound, onLeave, practice }: { view: View;
         <button className="icon-btn" onClick={onSound} aria-label={sound ? 'Mute sound' : 'Turn sound on'} title={sound ? 'Sound on' : 'Sound off'}>
           {sound ? '🔊' : '🔇'}
         </button>
-        <button className="icon-btn" onClick={onLeave} title="Leave">
+        <button className="icon-btn" onClick={onLeave} title="Leave" aria-label="Leave">
           ✕
         </button>
       </div>
@@ -70,44 +73,114 @@ function TopBar({ view, conn, sound, onSound, onLeave, practice }: { view: View;
   );
 }
 
-function Lobby({ view, game, act, inviteUrl, onShare }: { view: View; game: Game; act: (f: () => Promise<any>) => void; inviteUrl: string | null; onShare: (t: string) => void }) {
+function Lobby({ view, game, act, inviteUrl, onShare }: { view: View; game: Game; act: Act; inviteUrl: string | null; onShare: (t: string) => void }) {
   const me = view.players.find((x) => x.id === view.you)!;
+  const host = view.players.find((x) => x.isHost);
   const isHost = me?.isHost;
-  const present = view.players.filter((x) => x.connected || x.isBot).length;
-  const need = Math.max(0, view.minPlayers - present);
+  const practice = game.mode === 'practice';
+  const present = view.players.filter((x) => x.connected || x.isBot);
+  const readyN = present.filter((x) => x.ready).length;
+  const need = Math.max(0, view.minPlayers - present.length);
+  const slots = Math.min(view.maxPlayers, Math.max(8, view.players.length + 2));
+  const empties = Math.max(0, slots - view.players.length);
+  const invite = inviteUrl ? `Join my room in THE LAST SIGNAL. Room code ${view.roomCode}.` : 'Play THE LAST SIGNAL with me: read the crowd, trust or defect, be the last one standing.';
   return (
-    <div className="lobby">
-      <div className="panel lobby-code">
-        <span className="muted">ROOM CODE</span>
-        <div className="bigcode">{view.roomCode}</div>
-        {inviteUrl && (
-          <button className="btn small" onClick={() => onShare(`Join my room in THE LAST SIGNAL: ${inviteUrl}`)}>
-            COPY INVITE LINK
-          </button>
-        )}
-        <p className="muted">
-          {present}/{view.maxPlayers} players · {need > 0 ? `waiting for ${need} more (4 needed)` : 'ready to start'}
-        </p>
-      </div>
-      <div className="panel">
-        <h3>Players</h3>
-        <div className="plist">
+    <div className="lobby2">
+      <header className="lobby-head">
+        <div>
+          <h1>{host ? `${host.id === view.you ? 'Your' : host.name + "'s"} Room` : 'Room'}</h1>
+          <div className="chips">
+            <span className="chip">{practice ? (view.daily ? 'DAILY CHALLENGE' : 'PRACTICE · BOTS') : 'PRIVATE'}</span>
+            <span className="chip">
+              {present.length}/{view.maxPlayers} PLAYERS
+            </span>
+          </div>
+        </div>
+      </header>
+      <div className="lobby-grid">
+        <section className="tiles">
           {view.players.map((pl) => (
-            <PlayerCard key={pl.id} p={pl} you={pl.id === view.you} badge={<span className={'ready ' + (pl.ready ? 'yes' : '')}>{pl.ready ? 'READY' : 'NOT READY'}</span>} />
+            <div key={pl.id} className={'tile' + (pl.ready ? ' ready' : '') + (pl.id === view.you ? ' you' : '') + (!pl.connected && !pl.isBot ? ' gone' : '')}>
+              {pl.isHost && (
+                <svg className="crown" viewBox="0 0 24 16" aria-label="Host">
+                  <path d="M2 14 L4 4 L9 9 L12 2 L15 9 L20 4 L22 14 Z" />
+                </svg>
+              )}
+              <div className="tile-pic">
+                <Bust a={pl.avatar} size={74} />
+                <i className={'dot' + (pl.connected || pl.isBot ? ' on' : '')} />
+              </div>
+              <b className="tile-name">{pl.name}</b>
+              <span className="tile-tags">
+                {pl.id === view.you && <span className="tag you">YOU</span>}
+                {pl.isBot && <span className="tag bot">BOT</span>}
+              </span>
+              <span className={'tile-ready' + (pl.ready ? ' yes' : '')}>{pl.ready ? 'READY' : 'NOT READY'}</span>
+            </div>
           ))}
-        </div>
-        <div className="actions">
-          <button className={'btn ' + (me?.ready ? '' : 'primary')} onClick={() => act(() => game.ready(!me?.ready))}>
-            {me?.ready ? 'NOT READY' : "I'M READY"}
-          </button>
-          {isHost ? (
-            <button className="btn primary" disabled={need > 0} onClick={() => act(() => game.start())}>
-              START MATCH
-            </button>
+          {Array.from({ length: empties }, (_, i) => (
+            <div key={'e' + i} className="tile empty">
+              <div className="tile-pic ghost" />
+              <span>Waiting…</span>
+            </div>
+          ))}
+        </section>
+        <aside className="lobby-side">
+          {!practice ? (
+            <div className="card code-card">
+              <span className="label">ROOM CODE</span>
+              <div className="bigcode">{view.roomCode}</div>
+              <span className="muted small">Friends join with this code. No account needed.</span>
+              <ShareRow text={invite} url={inviteUrl ?? gameUrl()} onCopy={onShare} compact />
+            </div>
           ) : (
-            <span className="muted">The host starts the match.</span>
+            <div className="card code-card">
+              <span className="label">{view.daily ? `DAILY ${view.daily}` : 'PRACTICE ROOM'}</span>
+              <p className="muted small">{view.daily ? 'Everyone in the world gets the same bots and the same signals today. One shot at your best score.' : 'Bots fill the seats. Every bot is labelled BOT. For real people, create an online room from the home screen.'}</p>
+              <span className="label">INVITE FRIENDS TO THE GAME</span>
+              <ShareRow text={invite} url={gameUrl()} onCopy={onShare} compact />
+            </div>
           )}
-        </div>
+          <div className="card rules-card">
+            <span className="label">ROOM RULES</span>
+            <ul>
+              <li>
+                <b>3</b> lives each · {view.minPlayers}–{view.maxPlayers} players
+              </li>
+              <li>
+                Vote <b className="c-trust">TRUST</b> or <b className="c-defect">DEFECT</b> in 10 seconds
+              </li>
+              <li>
+                <b className="c-cons">CONSENSUS</b>: the majority scores. <b className="c-frac">FRACTURE</b>: the majority loses a life
+              </li>
+              <li>The last two face the final betrayal</li>
+            </ul>
+          </div>
+          <div className="card start-card">
+            <div className="ready-meter">
+              <span>
+                <b>
+                  {readyN}/{present.length}
+                </b>{' '}
+                PLAYERS READY
+              </span>
+              <div className="meter">
+                <i style={{ transform: `scaleX(${present.length ? readyN / present.length : 0})` }} />
+              </div>
+            </div>
+            <button className={'btn wide ' + (me?.ready ? 'ghost' : '')} onClick={() => act(() => game.ready(!me?.ready))}>
+              {me?.ready ? 'NOT READY' : "I'M READY"}
+            </button>
+            {isHost ? (
+              <button className="btn start wide" disabled={need > 0} onClick={() => act(() => game.start())}>
+                START GAME
+              </button>
+            ) : (
+              <span className="muted small center">The host starts the match.</span>
+            )}
+            <span className="muted small center">{need > 0 ? `Waiting for ${need} more. A match needs ${view.minPlayers}.` : isHost ? 'You can start whenever you like.' : 'Get ready while you wait.'}</span>
+          </div>
+        </aside>
       </div>
     </div>
   );
@@ -129,12 +202,42 @@ function useKeys(map: Record<string, () => void>, deps: unknown[]) {
   }, deps);
 }
 
-function Arena({ view, game, act }: { view: View; game: Game; act: (f: () => Promise<any>) => void }) {
+// Small pieces that show time. Only these re-render while the clock runs.
+function Timer({ deadline, offset, total, urgentAt = 3000 }: { deadline: number | null; offset: number; total: number; urgentAt?: number }) {
+  const left = useCountdown(deadline, offset);
+  return <TimerBar msLeft={left} total={total} urgentAt={urgentAt} />;
+}
+
+function BigCount({ deadline, offset, urgentAt = 3000 }: { deadline: number | null; offset: number; urgentAt?: number }) {
+  const left = useCountdown(deadline, offset, 200);
+  const s = Math.ceil(left / 1000);
+  return (
+    <div className={'bigcount' + (left <= urgentAt ? ' urgent' : '')} aria-label={`${s} seconds left`}>
+      <span className="br">[</span>
+      <b key={s}>{s}</b>
+      <span className="br">]</span>
+    </div>
+  );
+}
+
+function TickSound({ deadline, offset }: { deadline: number | null; offset: number }) {
+  const left = useCountdown(deadline, offset, 200);
+  const last = useRef(-1);
+  useEffect(() => {
+    const s = Math.ceil(left / 1000);
+    if (s === last.current) return;
+    last.current = s;
+    if (s <= 3 && s > 0) sfx.tickUrgent();
+  }, [left]);
+  return null;
+}
+
+function Arena({ view, game, act }: { view: View; game: Game; act: Act }) {
   const me = view.players.find((x) => x.id === view.you);
   const alive = !!me?.alive;
-  const left = useCountdown(view.deadline, game.clockOffset);
   const total = (PHASE_TOTAL[view.phase] || 10000) / (view.speed || 1);
-  usePhaseSounds(view, left);
+  const off = game.clockOffset;
+  usePhaseSounds(view);
 
   const vote = (c: 'TRUST' | 'DEFECT') => {
     if (view.phase !== 'voting' || !alive || view.myChoice) return;
@@ -157,60 +260,104 @@ function Arena({ view, game, act }: { view: View; game: Game; act: (f: () => Pro
   const isFinal = view.phase === 'final' || view.phase === 'finalVoting' || view.phase === 'finalReveal';
   const acted = view.players.filter((x) => x.alive && x.hasActed).length;
   const aliveCount = view.players.filter((x) => x.alive).length;
+  const clockOn = ['voting', 'nominate', 'trial', 'finalVoting'].includes(view.phase);
+  const myRank = sorted.findIndex((x) => x.id === view.you) + 1;
+  const spectating = !alive && !(isFinal && view.finalists.includes(view.you));
 
   return (
     <div className="arena">
-      <section className="stage">
-        {isFinal ? (
-          <FinalStage view={view} left={left} total={total} onPick={final} />
-        ) : (
-          <>
-            <SignalPanel view={view} />
-            {view.phase !== 'reveal' && view.phase !== 'briefing' && <TimerBar msLeft={left} total={total} />}
-            {view.phase === 'briefing' && <Briefing view={view} left={left} />}
-            {view.phase === 'signal' && <div className="phase-msg flicker">INCOMING SIGNAL… read it before the vote opens</div>}
-            {view.phase === 'voting' &&
-              (alive ? (
-                <div className="vote-area">
-                  <button className={'vote trust' + (view.myChoice === 'TRUST' ? ' picked' : '') + (view.myChoice === 'DEFECT' ? ' faded' : '')} disabled={!!view.myChoice} onClick={() => vote('TRUST')}>
-                    TRUST
-                    <small>T</small>
-                  </button>
-                  <button className={'vote defect' + (view.myChoice === 'DEFECT' ? ' picked' : '') + (view.myChoice === 'TRUST' ? ' faded' : '')} disabled={!!view.myChoice} onClick={() => vote('DEFECT')}>
-                    DEFECT
-                    <small>D</small>
-                  </button>
-                </div>
-              ) : (
-                <div className="phase-msg">You are out. Watching the others vote.</div>
-              ))}
-            {view.phase === 'voting' && (
-              <div className="locked-count">
-                {view.myChoice ? `Locked in: ${view.myChoice}. ` : ''}
-                {acted}/{aliveCount} locked in
-              </div>
-            )}
-            {view.phase === 'nominate' && <Nominate view={view} game={game} act={act} alive={alive} />}
-            {view.phase === 'trial' && <Trial view={view} alive={alive} onPick={freq} />}
-            {view.phase === 'reveal' && view.lastResult && <Reveal view={view} />}
-          </>
-        )}
-        {game.mode === 'practice' && !alive && view.phase !== 'ended' && view.phase !== 'lobby' && (
-          <div className="ff-bar">
-            <span>You are out. {view.speed > 1 ? 'Watching at ×3 speed.' : 'Want to see how it ends sooner?'}</span>
-            <button className="btn small" onClick={() => act(() => game.speed(view.speed > 1 ? 1 : 3))}>
-              {view.speed > 1 ? 'NORMAL SPEED' : 'FAST FORWARD ×3'}
-            </button>
+      <div className="arena-main">
+        <div className="scene-wrap">
+          <ArenaScene view={view} />
+          <div className="hud">
+            <div className="hud-l">
+              <span className="hud-round">{isFinal ? 'FINAL' : `ROUND ${view.round || 1}`}</span>
+              {view.special !== 'NONE' && ['signal', 'voting', 'nominate', 'trial', 'reveal'].includes(view.phase) && <span className={'special s-' + view.special}>{SPECIAL_LABEL[view.special]}</span>}
+            </div>
+            <div className="hud-c">{clockOn && <BigCount deadline={view.deadline} offset={off} urgentAt={view.phase === 'finalVoting' ? 5000 : 3000} />}</div>
+            <div className="hud-r">
+              <span className="alive-n">
+                <b>{aliveCount}</b> ALIVE
+              </span>
+              {spectating && <span className="spec-badge">SPECTATOR MODE</span>}
+            </div>
           </div>
-        )}
-      </section>
+          {view.phase === 'briefing' && <Briefing view={view} offset={off} />}
+          {view.phase === 'signal' && <div className="scene-banner flicker">INCOMING SIGNAL</div>}
+          {view.phase === 'voting' && (
+            <div className="scene-banner small">
+              {acted}/{aliveCount} locked in{view.myChoice ? ` · you: ${view.myChoice}` : ''}
+            </div>
+          )}
+          {clockOn && (
+            <div className="scene-timer">
+              <Timer deadline={view.deadline} offset={off} total={total} urgentAt={view.phase === 'finalVoting' ? 5000 : 3000} />
+            </div>
+          )}
+          {(view.phase === 'voting' || view.phase === 'finalVoting') && <TickSound deadline={view.deadline} offset={off} />}
+        </div>
+
+        <div className="console">
+          {isFinal ? (
+            <FinalStage view={view} onPick={final} />
+          ) : (
+            <>
+              {view.phase !== 'reveal' && view.phase !== 'nominate' && view.phase !== 'trial' && <SignalPanel view={view} />}
+              {view.phase === 'voting' &&
+                (alive ? (
+                  <div className="vote-area">
+                    <button className={'vote trust' + (view.myChoice === 'TRUST' ? ' picked' : '') + (view.myChoice === 'DEFECT' ? ' faded' : '')} disabled={!!view.myChoice} onClick={() => vote('TRUST')}>
+                      <span className="vote-ico">◎</span>
+                      TRUST
+                      <small>T</small>
+                    </button>
+                    <button className={'vote defect' + (view.myChoice === 'DEFECT' ? ' picked' : '') + (view.myChoice === 'TRUST' ? ' faded' : '')} disabled={!!view.myChoice} onClick={() => vote('DEFECT')}>
+                      <span className="vote-ico">✕</span>
+                      DEFECT
+                      <small>D</small>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="phase-msg">You are out. Watching the others vote.</div>
+                ))}
+              {view.phase === 'nominate' && <Nominate view={view} game={game} act={act} alive={alive} />}
+              {view.phase === 'trial' && <Trial view={view} alive={alive} onPick={freq} />}
+              {view.phase === 'reveal' && view.lastResult && <Reveal view={view} />}
+            </>
+          )}
+          {me && (
+            <div className={'mystrip' + (alive ? '' : ' out')}>
+              <Avatar a={me.avatar} size={36} dim={!alive} />
+              <span className="ms-name">{me.name}</span>
+              {alive ? <Lives n={me.lives} /> : <span className="elim">OUT · R{me.eliminatedRound}</span>}
+              <span className="ms-score">
+                <b key={me.score}>{me.score}</b> pts
+              </span>
+              <span className="ms-rank">
+                #{myRank} of {view.players.length}
+              </span>
+            </div>
+          )}
+          {game.mode === 'practice' && !alive && (
+            <div className="ff-bar">
+              <span>{view.speed > 1 ? 'Watching at ×3 speed.' : 'You are out. Want to see how it ends sooner?'}</span>
+              <button className="btn small" onClick={() => act(() => game.speed(view.speed > 1 ? 1 : 3))}>
+                {view.speed > 1 ? 'NORMAL SPEED' : 'FAST FORWARD ×3'}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
       <aside className="roster">
         <h3>
-          SIGNALS <span className="muted">{aliveCount} left</span>
+          LEADERBOARD <span className="muted">{aliveCount} left</span>
         </h3>
         <div className="plist">
-          {sorted.map((pl) => (
-            <PlayerCard key={pl.id} p={pl} you={pl.id === view.you} badge={<ActBadge view={view} p={pl} />} />
+          {sorted.map((pl, i) => (
+            <div key={pl.id} className="rank-row">
+              <span className="rank-n">{i + 1}</span>
+              <PlayerCard p={pl} you={pl.id === view.you} badge={<ActBadge view={view} p={pl} />} />
+            </div>
           ))}
         </div>
         <div className="log">
@@ -245,15 +392,15 @@ function SignalPanel({ view }: { view: View }) {
   );
 }
 
-function Briefing({ view, left }: { view: View; left: number }) {
+function Briefing({ view, offset }: { view: View; offset: number }) {
   return (
     <div className="briefing">
-      <h2>{view.practice ? 'PRACTICE MATCH' : 'MATCH STARTING'}</h2>
+      <h2>{view.daily ? 'DAILY CHALLENGE' : view.practice ? 'PRACTICE MATCH' : 'MATCH STARTING'}</h2>
       <p>
         {view.players.length} signals. 3 lives each. Each round is secretly <b className="c-cons">CONSENSUS</b> or <b className="c-frac">FRACTURE</b>.
       </p>
       <p className="muted">Majority wins in consensus. Minority wins in fracture. Last one standing is the last signal.</p>
-      <div className="count">{Math.ceil(left / 1000)}</div>
+      <BigCount deadline={view.deadline} offset={offset} urgentAt={0} />
     </div>
   );
 }
@@ -321,27 +468,49 @@ function Reveal({ view }: { view: View }) {
   const rr = r as RoundResult;
   const stamp = rr.outcome === 'TIE' ? 'TIE' : rr.outcome === 'NOBODY' ? 'SILENCE' : rr.type;
   const total = Math.max(1, rr.trustCount + rr.defectCount);
+  const cards = [...rr.entries].sort((a, b) => Number(b.eliminated) - Number(a.eliminated) || b.points - a.points || a.livesLost - b.livesLost);
+  const best = Math.max(0, ...rr.entries.map((e) => e.points));
   return (
     <div className="reveal">
-      <div className={'stamp st-' + stamp}>{stamp}</div>
-      <div className="split">
-        <div className="split-t" style={{ flex: rr.trustCount || 0.001 }}>
-          TRUST {rr.trustCount}
+      <div className="reveal-top">
+        <div className={'stamp st-' + stamp}>
+          <small>THE ROUND WAS</small>
+          {stamp}
         </div>
-        <div className="split-d" style={{ flex: rr.defectCount || 0.001 }}>
-          DEFECT {rr.defectCount}
+        <div className="reveal-mid">
+          <div className="split">
+            <div className="split-t" style={{ flex: rr.trustCount || 0.001 }}>
+              TRUST {rr.trustCount}
+            </div>
+            <div className="split-d" style={{ flex: rr.defectCount || 0.001 }}>
+              DEFECT {rr.defectCount}
+            </div>
+          </div>
+          <p className="reveal-line">
+            {rr.outcome === 'TIE' && 'An exact split. Everyone who voted gets +1.'}
+            {rr.outcome === 'NOBODY' && 'Nobody voted. Silence costs a life.'}
+            {rr.outcome === 'MAJORITY' && rr.type === 'CONSENSUS' && `The crowd was right. ${rr.majority} gets +${rr.special === 'DOUBLE' ? 4 : 2}.`}
+            {rr.outcome === 'MAJORITY' && rr.type === 'FRACTURE' && `The crowd was wrong. ${rr.majority} loses a life. The few get +${rr.special === 'DOUBLE' ? 6 : 3}.`} ({Math.round((rr.trustCount / total) * 100)}% trusted)
+          </p>
         </div>
+        {mine && <YourOutcome e={mine} />}
       </div>
-      <p className="reveal-line">
-        {rr.outcome === 'TIE' && 'An exact split. Everyone who voted gets +1.'}
-        {rr.outcome === 'NOBODY' && 'Nobody voted. Silence costs a life.'}
-        {rr.outcome === 'MAJORITY' && rr.type === 'CONSENSUS' && `The crowd was right. ${rr.majority} gets +${rr.special === 'DOUBLE' ? 4 : 2}.`}
-        {rr.outcome === 'MAJORITY' && rr.type === 'FRACTURE' && `The crowd was wrong. ${rr.majority} loses a life. The few get +${rr.special === 'DOUBLE' ? 6 : 3}.`}
-        {' '}
-        ({Math.round((rr.trustCount / total) * 100)}% trusted)
-      </p>
-      {mine && <YourOutcome e={mine} />}
-      {rr.spared.length > 0 && <p className="muted">Spared on score, so two can reach the final: {rr.spared.map(name).join(', ')}</p>}
+      <div className="rcards">
+        {cards.map((e) => {
+          const pl = view.players.find((x) => x.id === e.id);
+          if (!pl) return null;
+          return (
+            <div key={e.id} className={'rcard' + (e.eliminated ? ' elim' : e.livesLost ? ' hurt' : e.points > 0 ? ' up' : '') + (e.id === view.you ? ' you' : '')}>
+              {best > 0 && e.points === best && !e.eliminated && <span className="top-tag">TOP SIGNAL</span>}
+              <Bust a={pl.avatar} size={46} dim={e.eliminated} />
+              <b className="rc-name">{e.id === view.you ? 'YOU' : pl.name}</b>
+              <span className={'rc-vote ' + (e.choice === 'TRUST' ? 't' : e.choice === 'DEFECT' ? 'd' : 'n')}>{e.choice ?? 'NO VOTE'}</span>
+              <span className="rc-delta">{e.eliminated ? 'OUT' : e.points ? `${e.points > 0 ? '+' : ''}${e.points}` : e.livesLost ? `−${e.livesLost} ♥` : '±0'}</span>
+            </div>
+          );
+        })}
+      </div>
+      {rr.spared.length > 0 && <p className="muted small">Spared on score, so two can reach the final: {rr.spared.map(name).join(', ')}</p>}
       {rr.eliminated.length > 0 && <p className="elim-line">SIGNAL LOST: {rr.eliminated.map(name).join(', ')}</p>}
     </div>
   );
@@ -377,7 +546,7 @@ function YourOutcome({ e }: { e: { points: number; livesLost: number; eliminated
   return <div className={'you-out ' + (e.eliminated ? 'bad' : e.livesLost ? 'bad' : e.points > 0 ? 'good' : '')}>{e.eliminated ? 'YOU ARE OUT' : parts.length ? `YOU: ${parts.join(', ')}` : 'YOU: no change'}</div>;
 }
 
-function FinalStage({ view, left, total, onPick }: { view: View; left: number; total: number; onPick: (c: 'SHARE' | 'STEAL') => void }) {
+function FinalStage({ view, onPick }: { view: View; onPick: (c: 'SHARE' | 'STEAL') => void }) {
   const [a, b] = view.finalists.map((id) => view.players.find((x) => x.id === id)!);
   const amIn = view.finalists.includes(view.you);
   const fr = view.finalResult;
@@ -402,7 +571,6 @@ function FinalStage({ view, left, total, onPick }: { view: View; left: number; t
       {view.phase === 'final' && <p className="final-rules">Both SHARE: +5 each, higher score wins. One STEALS: the stealer wins. Both STEAL: sudden death.</p>}
       {view.phase === 'finalVoting' && (
         <>
-          <TimerBar msLeft={left} total={total} urgentAt={5000} />
           {amIn ? (
             <div className="vote-area">
               <button className={'vote share' + (view.myFinal === 'SHARE' ? ' picked' : '') + (view.myFinal === 'STEAL' ? ' faded' : '')} disabled={!!view.myFinal} onClick={() => onPick('SHARE')}>
@@ -431,11 +599,12 @@ function FinalStage({ view, left, total, onPick }: { view: View; left: number; t
   );
 }
 
-function Winner({ view, game, act, onLeave, onShare }: { view: View; game: Game; act: (f: () => Promise<any>) => void; onLeave: () => void; onShare: (t: string) => void }) {
+function Winner({ view, game, act, onLeave, onShare }: { view: View; game: Game; act: Act; onLeave: () => void; onShare: (t: string) => void }) {
   const s = view.summary!;
   const champ = view.players.find((x) => x.id === s.champion);
   const me = s.ranking.find((r) => r.id === view.you);
-  const isHost = view.players.find((x) => x.id === view.you)?.isHost;
+  const mePlayer = view.players.find((x) => x.id === view.you);
+  const isHost = mePlayer?.isHost;
   const played = useRef(false);
   useEffect(() => {
     if (played.current) return;
@@ -443,68 +612,129 @@ function Winner({ view, game, act, onLeave, onShare }: { view: View; game: Game;
     if (s.champion === view.you) sfx.victory();
   }, [s.champion, view.you]);
   const shareText = me
-    ? `I placed #${me.place} of ${s.ranking.length} in THE LAST SIGNAL${view.daily ? ` (daily ${view.daily})` : ''} with ${me.score} points${me.title ? ` and the title ${me.title}` : ''}. ${champ ? `${champ.name} was the last signal.` : ''}`
+    ? `I placed #${me.place} of ${s.ranking.length} in THE LAST SIGNAL${view.daily ? ` (daily ${view.daily})` : ''} with ${me.score} points${me.title ? ` and the title ${me.title}` : ''}. ${champ ? (champ.id === view.you ? 'I was the last signal.' : `${champ.name} was the last signal.`) : ''} Can you outlast me?`
     : `${champ?.name ?? 'Nobody'} was the last signal in THE LAST SIGNAL.`;
+  const pct = me && me.roundsSurvived > 0 ? Math.round((me.correct / me.roundsSurvived) * 100) : 0;
+  const rematch = () => act(() => (game.mode === 'practice' ? game.rematch().then((r) => (r.ok ? game.start() : r)) : game.rematch()));
+  const sparks = useMemo(() => Array.from({ length: 22 }, (_, i) => ({ l: (i * 37) % 100, d: (i % 7) * 0.45, t: 3 + (i % 5) * 0.7, s: 2 + (i % 3) })), []);
   return (
-    <div className="winner">
-      <div className="champ">
-        <span className="muted">THE LAST SIGNAL</span>
-        {champ && <Avatar a={champ.avatar} size={110} />}
-        <h1>{champ ? champ.name : 'NO SURVIVORS'}</h1>
-        {s.champion === view.you && <p className="you-won">That's you.</p>}
+    <div className="winner2">
+      <div className="sparks" aria-hidden="true">
+        {sparks.map((p, i) => (
+          <i key={i} style={{ left: `${p.l}%`, animationDelay: `${p.d}s`, animationDuration: `${p.t}s`, width: p.s, height: p.s }} />
+        ))}
+      </div>
+      <section className="win-centre">
+        <span className="label">THE LAST SIGNAL</span>
+        <svg className="crown-big" viewBox="0 0 120 80" aria-hidden="true">
+          <defs>
+            <linearGradient id="crown-g" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#fff3c4" />
+              <stop offset="0.5" stopColor="#ffd36b" />
+              <stop offset="1" stopColor="#c48a1c" />
+            </linearGradient>
+          </defs>
+          <path d="M8 70 L14 20 L38 44 L60 6 L82 44 L106 20 L112 70 Z" fill="url(#crown-g)" stroke="#fff1b8" strokeWidth="2" strokeLinejoin="round" />
+          <rect x="8" y="66" width="104" height="10" rx="3" fill="#c48a1c" />
+          <circle cx="60" cy="40" r="6" fill="#36f1ff" />
+          <circle cx="34" cy="54" r="4" fill="#ff3b5c" />
+          <circle cx="86" cy="54" r="4" fill="#a55cff" />
+        </svg>
+        {champ ? (
+          <svg className="champ-fig" viewBox="-60 -130 120 150" aria-hidden="true">
+            <ellipse cx="0" cy="0" rx="52" ry="12" className="pedestal" />
+            <ellipse cx="0" cy="0" rx="36" ry="8" className="pedestal-in" />
+            <g className="champ-pose">
+              <FigureBody look={lookFor(champ.avatar)} id={'champ' + champ.id} />
+            </g>
+          </svg>
+        ) : null}
+        <h1 className="champ-name">{champ ? champ.name : 'NO SURVIVORS'}</h1>
+        {s.champion === view.you && <p className="you-won">That's you. You are the last signal.</p>}
         <p className="muted">
           {s.rounds} rounds{s.coopShare ? ' · both finalists shared' : ''}
+          {view.daily ? ` · daily ${view.daily}` : ''}
         </p>
-      </div>
-      <div className="panel">
-        <table className="board">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Player</th>
-              <th>Score</th>
-              <th>Rounds</th>
-              <th>Right calls</th>
-              <th>Title</th>
-            </tr>
-          </thead>
-          <tbody>
-            {s.ranking.map((r) => (
-              <tr key={r.id} className={r.id === view.you ? 'me' : ''}>
-                <td>{r.place}</td>
-                <td>
-                  {r.name} {r.isBot && <span className="tag bot">BOT</span>}
-                </td>
-                <td>{r.score}</td>
-                <td>{r.roundsSurvived}</td>
-                <td>{r.correct}</td>
-                <td>{r.title ? <span className="title-chip">{r.title}</span> : ''}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="actions center">
-        <button className="btn" onClick={() => onShare(shareText)}>
-          SHARE RESULT
-        </button>
-        {isHost && (
-          <button className="btn primary" onClick={() => act(() => (game.mode === 'practice' ? game.rematch().then((r) => (r.ok ? game.start() : r)) : game.rematch()))}>
-            REMATCH
-          </button>
+      </section>
+
+      <section className="card win-stats">
+        <span className="label">SURVIVAL STATS</span>
+        {me ? (
+          <>
+            <div className="stat-big">
+              <b>#{me.place}</b>
+              <span>of {s.ranking.length}</span>
+            </div>
+            <div className="stat-grid">
+              <div>
+                <b>{me.score}</b>
+                <span>total points</span>
+              </div>
+              <div>
+                <b>{me.roundsSurvived}</b>
+                <span>rounds survived</span>
+              </div>
+              <div>
+                <b>{me.correct}</b>
+                <span>right calls</span>
+              </div>
+              <div>
+                <b>{pct}%</b>
+                <span>accuracy</span>
+              </div>
+            </div>
+            {me.title ? <span className="title-chip big">{me.title}</span> : <span className="muted small">No title this time.</span>}
+          </>
+        ) : (
+          <span className="muted">You watched this one.</span>
         )}
-        {!isHost && <span className="muted">The host can start a rematch.</span>}
+      </section>
+
+      <section className="card win-ranks">
+        <span className="label">FINAL RANKINGS</span>
+        <ol className="ranks">
+          {s.ranking.map((r) => {
+            const pl = view.players.find((x) => x.id === r.id);
+            return (
+              <li key={r.id} className={(r.id === view.you ? 'me ' : '') + (r.place === 1 ? 'first' : '')}>
+                <span className="rk">{r.place}</span>
+                {pl && <Bust a={pl.avatar} size={34} />}
+                <span className="rn">
+                  {r.name} {r.isBot && <span className="tag bot">BOT</span>}
+                  {r.title && <span className="title-chip">{r.title}</span>}
+                </span>
+                <span className="rs">
+                  <b>{r.score}</b>
+                  <small>{r.roundsSurvived} rds</small>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
+      <section className="win-actions">
+        {isHost ? (
+          <button className="btn start" onClick={rematch}>
+            PLAY AGAIN
+          </button>
+        ) : (
+          <span className="muted">The host can start a rematch with the same group.</span>
+        )}
+        <div className="share-block">
+          <span className="label">SHARE RESULTS</span>
+          <ShareRow text={shareText} url={gameUrl()} onCopy={onShare} />
+        </div>
         <button className="btn ghost" onClick={onLeave}>
           HOME
         </button>
-      </div>
+      </section>
     </div>
   );
 }
 
-function usePhaseSounds(view: View, left: number) {
+function usePhaseSounds(view: View) {
   const prev = useRef<{ phase: string; round: number; lives: number; alive: boolean }>({ phase: '', round: 0, lives: 3, alive: true });
-  const lastTick = useRef(-1);
   const me = view.players.find((x) => x.id === view.you);
   useEffect(() => {
     const p = prev.current;
@@ -522,12 +752,4 @@ function usePhaseSounds(view: View, left: number) {
       prev.current = { phase: view.phase, round: view.round, lives: me.lives, alive: me.alive };
     } else prev.current = { ...p, phase: view.phase, round: view.round };
   }, [view.phase, view.round, me?.lives, me?.alive]);
-  useEffect(() => {
-    if (view.phase !== 'voting' && view.phase !== 'finalVoting') return;
-    const s = Math.ceil(left / 1000);
-    if (s !== lastTick.current && s <= 3 && s > 0) {
-      lastTick.current = s;
-      sfx.tickUrgent();
-    } else if (s !== lastTick.current) lastTick.current = s;
-  }, [left, view.phase]);
 }

@@ -27,7 +27,7 @@ No accounts, no install, no payments. Matches last about 3 to 8 minutes.
 - **FINAL BETRAYAL** (2 left): both SHARE gives +5 each and the higher score wins. One STEAL wins outright. Both STEAL means sudden death, and a second double steal is settled by score. Running out of time or disconnecting counts as SHARE.
 - Clues are honest about 70% of the time, misleading about 18%, and unreadable the rest. A smooth wave usually means consensus and a jagged one usually means fracture. Clues never repeat within a match.
 - At round 24 the signal fails and the top two by score go to the final.
-- Titles at the end: LAST SURVIVOR, MASTER BETRAYER, CROWD READER, SIGNAL BREAKER, SILENT STRATEGIST.
+- Titles at the end: LAST SURVIVOR, MASTER BETRAYER, CROWD READER, SIGNAL BREAKER, SILENT KILLER.
 
 Keys: `T` trust, `D` defect, `S` share, `X` steal, `1` `2` `3` frequencies.
 

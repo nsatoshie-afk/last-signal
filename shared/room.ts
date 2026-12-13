@@ -716,7 +716,7 @@ export class Room {
     give(thief || best((p) => p.stats.defects, 3), 'MASTER BETRAYER');
     give(best((p) => p.stats.consensusWins, 2), 'CROWD READER');
     give(best((p) => p.stats.fractureWins, 2), 'SIGNAL BREAKER');
-    give(best((p) => p.stats.silentCorrect, 1), 'SILENT STRATEGIST');
+    give(best((p) => p.stats.silentCorrect, 1), 'SILENT KILLER');
   }
 
   // ---------- bots ----------
