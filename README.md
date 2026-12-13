@@ -76,3 +76,11 @@ See `.env.example` for every setting. Nothing secret goes in the browser build.
 ## Licence
 
 MIT
+
+## Publishing on OpenGame (Game Jam #1)
+
+- `opengame.json` describes the game for OpenGame: title, controls, the build command (`npm run build` into `dist`) and one leaderboard, `best_score`.
+- The game talks to OpenGame only if the platform's SDK is on the page (`window.OpenGame.og`): it sends `og.ready()` once the menu is drawn, reads room codes from OpenGame invite links (`?join=CODE`), makes OpenGame invite links for online rooms, and posts each match score to `best_score`. Anywhere else these calls do nothing, so the same build runs on GitHub Pages.
+- `players` is `"single"` for now because online rooms need the Node server hosted somewhere with a `wss://` address. Once it is, change it to `{ "mode": "private", "min": 4, "max": 16 }` (OpenGame lists 16 as its highest player count) and allow the exact `https://<label>.opengame.gg` origin on the server.
+- Performance: add `?fps` to the address to show a frame-rate meter. The arena keeps its backdrop as one still picture and moves only small layers with GPU transforms; the music is generated live with a few oscillators and no reverb convolution.
+- Typical flow with the CLI: `opengame check . --build`, then `opengame deploy . --wait` for a private preview. Publishing and the jam answers (track, models) are the creator's call.
