@@ -20,6 +20,7 @@ export interface Game {
   ready(r: boolean): Promise<Res>;
   start(): Promise<Res>;
   rematch(): Promise<Res>;
+  speed(s: number): Promise<Res>;
   leave(): void;
 }
 
@@ -80,6 +81,7 @@ export function startPractice(o: { name: string; avatarSeed: number; bots: numbe
     ready: (r) => ok(room.setReady(me, r)),
     start: () => ok(room.start(me)),
     rematch: () => ok(room.rematch(me)),
+    speed: (x) => ok(room.setSpeed(me, x)),
     leave: () => room.destroy(),
   };
 }
@@ -142,6 +144,7 @@ export function connectOnline(intent: JoinIntent): Promise<Game> {
       ready: (r) => call('player:ready', { ready: r }),
       start: () => call('match:start'),
       rematch: () => call('match:rematch'),
+      speed: () => Promise.resolve({ ok: false, error: 'Online matches run at one speed for everyone.' }),
       leave: () => {
         left = true;
         saveSession(null);

@@ -387,3 +387,29 @@ test('clues never repeat inside one match', () => {
   for (let r = 1; r <= 24; r++) seen.push(makeSignal(r, rng.chance(0.5) ? 'CONSENSUS' : 'FRACTURE', rng, used, 'NONE').clue);
   assert.equal(new Set(seen).size, seen.length);
 });
+
+test('practice: a knocked-out player can fast forward, online rooms cannot', () => {
+  const clock = new FakeClock();
+  const room = new Room({ code: 'PRACT', seed: 7, clock, practice: true });
+  const me = room.join('PLAYER');
+  assert.ok(me.ok);
+  room.addBots(5);
+  assert.ok(room.start(me.player.id).ok);
+  assert.equal(room.setSpeed(me.player.id, 3).ok, false, 'alive players cannot speed up');
+  room.byId(me.player.id)!.alive = false;
+  assert.ok(room.setSpeed(me.player.id, 3).ok);
+  assert.equal(room.viewFor(me.player.id).speed, 3);
+  runUntil(clock, () => room.phase === 'signal' || room.phase === 'voting' || room.phase === 'nominate');
+  const left = room.deadline! - clock.now();
+  assert.ok(left <= Math.ceil(DEFAULT_TIMINGS.nominate / 3), `phase still runs at normal speed (${left}ms)`);
+  assert.ok(runUntil(clock, () => room.phase === 'ended', 60 * 60 * 1000, 250));
+  assert.ok(room.rematch(room.host!.id).ok);
+  assert.ok(room.start(room.host!.id).ok);
+  assert.equal(room.speed, 1, 'a new match starts at normal speed');
+  room.destroy();
+
+  const online = makeRoom();
+  const a = online.room.join('ANA');
+  assert.ok(a.ok);
+  assert.equal(online.room.setSpeed(a.player.id, 3).ok, false);
+});

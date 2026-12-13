@@ -133,6 +133,8 @@ export interface View {
   minPlayers: number;
   maxPlayers: number;
   practice: boolean;
+  /** Practice playback speed after you are out (1 or 3). */
+  speed: number;
   daily: string | null;
   log: string[];
 }

@@ -133,7 +133,7 @@ function Arena({ view, game, act }: { view: View; game: Game; act: (f: () => Pro
   const me = view.players.find((x) => x.id === view.you);
   const alive = !!me?.alive;
   const left = useCountdown(view.deadline, game.clockOffset);
-  const total = PHASE_TOTAL[view.phase] || 10000;
+  const total = (PHASE_TOTAL[view.phase] || 10000) / (view.speed || 1);
   usePhaseSounds(view, left);
 
   const vote = (c: 'TRUST' | 'DEFECT') => {
@@ -194,6 +194,14 @@ function Arena({ view, game, act }: { view: View; game: Game; act: (f: () => Pro
             {view.phase === 'trial' && <Trial view={view} alive={alive} onPick={freq} />}
             {view.phase === 'reveal' && view.lastResult && <Reveal view={view} />}
           </>
+        )}
+        {game.mode === 'practice' && !alive && view.phase !== 'ended' && view.phase !== 'lobby' && (
+          <div className="ff-bar">
+            <span>You are out. {view.speed > 1 ? 'Watching at ×3 speed.' : 'Want to see how it ends sooner?'}</span>
+            <button className="btn small" onClick={() => act(() => game.speed(view.speed > 1 ? 1 : 3))}>
+              {view.speed > 1 ? 'NORMAL SPEED' : 'FAST FORWARD ×3'}
+            </button>
+          </div>
         )}
       </section>
       <aside className="roster">

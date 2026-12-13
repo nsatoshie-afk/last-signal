@@ -82,7 +82,8 @@ export function Home(p: {
 }
 
 export function NameEntry({ profile, purpose, onDone, onBack }: { profile: Profile; purpose: string; onDone: (name: string, seed: number) => void; onBack: () => void }) {
-  const [name, setName] = useState(profile.name);
+  // A ready-made call sign, so a first-time player can press PLAY straight away.
+  const [name, setName] = useState(() => profile.name || `Listener ${100 + Math.floor(Math.random() * 900)}`);
   const [seed, setSeed] = useState(profile.avatarSeed);
   const valid = cleanName(name);
   return (

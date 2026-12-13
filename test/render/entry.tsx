@@ -7,7 +7,7 @@ import type { Game } from '../../client/src/net.ts';
 
 const fakeGame = (mode: 'practice' | 'online'): Game => {
   const no = () => Promise.resolve({ ok: true });
-  return { mode, state: mode === 'practice' ? 'local' : 'online', clockOffset: 0, subscribe: () => () => {}, onState: () => () => {}, vote: no, nominate: no, freq: no, final: no, ready: no, start: no, rematch: no, leave: () => {} };
+  return { mode, state: mode === 'practice' ? 'local' : 'online', clockOffset: 0, subscribe: () => () => {}, onState: () => () => {}, vote: no, nominate: no, freq: no, final: no, ready: no, start: no, rematch: no, speed: no, leave: () => {} };
 };
 
 export function renderGame(view: View, mode: 'practice' | 'online') {

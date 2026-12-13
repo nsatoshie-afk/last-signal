@@ -129,6 +129,8 @@ export class Room {
   practice: boolean;
   daily: string | null;
   matchNo = 0;
+  /** Practice only: how fast phases run once the human is knocked out (1 = normal). */
+  speed = 1;
   createdAt: number;
   lastActivity: number;
 
@@ -277,6 +279,7 @@ export class Room {
     // people who left the lobby do not join the match
     this.players = this.players.filter((p) => p.connected || p.isBot);
     this.matchNo++;
+    this.speed = 1;
     for (const p of this.players) {
       Object.assign(p, { lives: START_LIVES, score: 0, alive: true, eliminatedRound: null, history: [], correct: 0, stats: blankStats(), title: null, choice: null, final: null, nominee: null, freq: null });
     }
@@ -373,11 +376,23 @@ export class Room {
     return { ok: true };
   }
 
+  /** Practice only: a knocked-out player may speed up the rest of the match. Takes effect from the next phase. */
+  setSpeed(id: string, speed: number): Result {
+    const p = this.byId(id);
+    if (!p) return { ok: false, error: 'Not in this room.' };
+    if (!this.practice) return { ok: false, error: 'Only practice matches can be sped up.' };
+    if (p.alive && this.phase !== 'ended') return { ok: false, error: 'You can speed up once you are out.' };
+    this.speed = speed >= 3 ? 3 : 1;
+    this.changed();
+    return { ok: true };
+  }
+
   // ---------- flow ----------
   private enter(phase: Phase, ms: number | null, then: (() => void) | null): void {
     if (this.destroyed) return;
     this.clearTimers();
     this.phase = phase;
+    if (ms != null) ms = Math.round(ms / this.speed);
     this.deadline = ms == null ? null : this.clock.now() + ms;
     if (ms != null && then) this.timer = this.clock.setTimeout(then, ms);
     this.scheduleBots();
@@ -416,7 +431,7 @@ export class Room {
         else if (phase === 'nominate') this.resolveNomination();
         else if (phase === 'trial') this.resolveTrial();
         else if (phase === 'finalVoting') this.resolveFinal();
-      }, this.t.earlyClose);
+      }, this.t.earlyClose / this.speed);
     }
   }
 
@@ -714,7 +729,7 @@ export class Room {
     if (!['voting', 'nominate', 'trial', 'finalVoting'].includes(phase)) return;
     for (const b of bots) {
       if (phase === 'finalVoting' ? !this.finalists.includes(b.id) : !b.alive) continue;
-      const delay = lo + this.rng.next() * span;
+      const delay = (lo + this.rng.next() * span) / this.speed;
       const round = this.round;
       this.botTimers.push(
         this.clock.setTimeout(() => {
@@ -769,6 +784,7 @@ export class Room {
       minPlayers: MIN_PLAYERS,
       maxPlayers: MAX_PLAYERS,
       practice: this.practice,
+      speed: this.speed,
       daily: this.daily,
       log: this.log.slice(-6),
     };
