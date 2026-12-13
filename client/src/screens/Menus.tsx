@@ -24,13 +24,11 @@ export function Home(p: {
   return (
     <div className="home">
       <div className="home-hero">
-        <div className="hero-scene" aria-hidden="true">
-          <IdleArena />
-        </div>
-        <div className="hero-front">
-          <Logo size={1.6} />
-          <p className="tagline">READ THE CROWD. TRUST YOUR INSTINCT. SURVIVE THE SIGNAL.</p>
-        </div>
+        <Logo size={1.6} />
+        <p className="tagline">READ THE CROWD. TRUST YOUR INSTINCT. SURVIVE THE SIGNAL.</p>
+      </div>
+      <div className="hero-scene" aria-hidden="true">
+        <IdleArena />
       </div>
       {p.profile.name && (
         <button className="whoami" onClick={p.onRename} title="Change name or avatar">

@@ -469,7 +469,9 @@ function Reveal({ view }: { view: View }) {
   const stamp = rr.outcome === 'TIE' ? 'TIE' : rr.outcome === 'NOBODY' ? 'SILENCE' : rr.type;
   const total = Math.max(1, rr.trustCount + rr.defectCount);
   const cards = [...rr.entries].sort((a, b) => Number(b.eliminated) - Number(a.eliminated) || b.points - a.points || a.livesLost - b.livesLost);
-  const best = Math.max(0, ...rr.entries.map((e) => e.points));
+  const top = Math.max(0, ...rr.entries.map((e) => e.points));
+  // only crown a top signal when it stands out (not when everyone got the same)
+  const best = rr.entries.filter((e) => e.points === top).length <= Math.max(2, Math.floor(rr.entries.length / 3)) ? top : 0;
   return (
     <div className="reveal">
       <div className="reveal-top">
@@ -541,7 +543,7 @@ function SacrificeReveal({ r, view }: { r: SacrificeResult; view: View }) {
 
 function YourOutcome({ e }: { e: { points: number; livesLost: number; eliminated: boolean; choice: string | null } }) {
   const parts: string[] = [];
-  if (e.points) parts.push(`${e.points > 0 ? '+' : ''}${e.points} points`);
+  if (e.points) parts.push(`${e.points > 0 ? '+' : ''}${e.points} point${Math.abs(e.points) === 1 ? '' : 's'}`);
   if (e.livesLost) parts.push(`−${e.livesLost} life`);
   return <div className={'you-out ' + (e.eliminated ? 'bad' : e.livesLost ? 'bad' : e.points > 0 ? 'good' : '')}>{e.eliminated ? 'YOU ARE OUT' : parts.length ? `YOU: ${parts.join(', ')}` : 'YOU: no change'}</div>;
 }
@@ -612,7 +614,7 @@ function Winner({ view, game, act, onLeave, onShare }: { view: View; game: Game;
     if (s.champion === view.you) sfx.victory();
   }, [s.champion, view.you]);
   const shareText = me
-    ? `I placed #${me.place} of ${s.ranking.length} in THE LAST SIGNAL${view.daily ? ` (daily ${view.daily})` : ''} with ${me.score} points${me.title ? ` and the title ${me.title}` : ''}. ${champ ? (champ.id === view.you ? 'I was the last signal.' : `${champ.name} was the last signal.`) : ''} Can you outlast me?`
+    ? `I placed #${me.place} of ${s.ranking.length} in THE LAST SIGNAL${view.daily ? ` (daily ${view.daily})` : ''} with ${me.score} point${me.score === 1 ? '' : 's'}${me.title ? ` and the title ${me.title}` : ''}. ${champ ? (champ.id === view.you ? 'I was the last signal.' : `${champ.name} was the last signal.`) : ''} Can you outlast me?`
     : `${champ?.name ?? 'Nobody'} was the last signal in THE LAST SIGNAL.`;
   const pct = me && me.roundsSurvived > 0 ? Math.round((me.correct / me.roundsSurvived) * 100) : 0;
   const rematch = () => act(() => (game.mode === 'practice' ? game.rematch().then((r) => (r.ok ? game.start() : r)) : game.rematch()));
