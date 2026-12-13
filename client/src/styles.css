@@ -574,6 +574,7 @@ input { font: inherit; }
   .winner2 { grid-template-columns: 1fr 1fr; grid-template-areas: 'centre centre' 'stats ranks' 'actions actions'; }
 }
 @media (max-width: 900px) {
+  .arena { grid-template-columns: 1fr; }
   .lobby-grid { grid-template-columns: 1fr; }
   .scene-wrap { height: clamp(240px, 46vh, 380px); }
 }
@@ -584,4 +585,8 @@ input { font: inherit; }
   .hud-round { font-size: 11px; padding: 4px 8px; }
   .scene-banner { font-size: 13px; }
   .ms-rank { display: none; }
+  .stamp { font-size: 24px; padding: 6px 12px; }
+  .reveal-top { gap: 10px; }
+  .console { padding: 12px; }
+  .vote { font-size: 26px; }
 }
