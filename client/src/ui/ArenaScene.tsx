@@ -1,6 +1,7 @@
 // The arena: an original stylised stage where every player stands on a glowing ring under
-// spotlights, with a crowd around the edges. Pure SVG and CSS transforms so it stays light on phones.
-import { memo, useMemo } from 'react';
+// spotlights, with a crowd around the edges. The still backdrop is one picture; every moving part is its
+// own small layer moved only by GPU transforms and opacity, so frames stay fast on average laptops.
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PublicPlayer, View, RoundResultEntry } from '../../../shared/types.ts';
 import { FigureBody, lookFor } from './Figure.tsx';
 
@@ -125,68 +126,78 @@ function ArenaSceneInner({ view }: { view: View }) {
   const champ = view.phase === 'finalReveal' && fr?.winner;
 
   return (
-    <svg className={'scene ' + mood + (word ? ' revealing' : '')} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" role="img" aria-label="The arena: players standing on a glowing ring">
-      <defs>
-        <linearGradient id="sc-bg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#0a0717" />
-          <stop offset="0.55" stopColor="#090b1c" />
-          <stop offset="1" stopColor="#04050b" />
-        </linearGradient>
-        <radialGradient id="sc-floor" cx="0.5" cy="0.45" r="0.6">
-          <stop offset="0" className="floor-hot" />
-          <stop offset="0.55" stopColor="#0b0f22" />
-          <stop offset="1" stopColor="#05060d" />
-        </radialGradient>
-        <linearGradient id="sc-beam" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" className="beam-top" />
-          <stop offset="1" className="beam-bottom" />
-        </linearGradient>
-      </defs>
-      <rect width={W} height={H} fill="url(#sc-bg)" />
+    <Stage className={'scene ' + mood + (word ? ' revealing' : '')} label="The arena: players standing on a glowing ring">
+      {/* Static backdrop: drawn once, never animated, so the browser can keep it as one still picture. */}
+      <svg className="layer" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        <defs>
+          <linearGradient id="sc-bg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#0a0717" />
+            <stop offset="0.55" stopColor="#090b1c" />
+            <stop offset="1" stopColor="#04050b" />
+          </linearGradient>
+          <radialGradient id="sc-floor" cx="0.5" cy="0.45" r="0.6">
+            <stop offset="0" className="floor-hot" />
+            <stop offset="0.55" stopColor="#0b0f22" />
+            <stop offset="1" stopColor="#05060d" />
+          </radialGradient>
+          <linearGradient id="sc-beam" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" className="beam-top" />
+            <stop offset="1" className="beam-bottom" />
+          </linearGradient>
+        </defs>
+        <rect width={W} height={H} fill="url(#sc-bg)" />
+        <g className="backwall">
+          <path d="M120 150 Q500 -40 880 150" className="neon-arc glow" />
+          <path d="M120 150 Q500 -40 880 150" className="neon-arc" />
+          <path d="M60 196 Q500 40 940 196" className="neon-arc thin" />
+          {[0, 1, 2, 3].map((i) => (
+            <rect key={i} x={430 - i * 14} y={150 + i * 12} width={140 + i * 28} height={6} rx={2} className="stair" />
+          ))}
+        </g>
+        <ellipse cx={CX} cy={CY + 8} rx={480} ry={196} fill="url(#sc-floor)" />
+        <ellipse cx={CX} cy={CY} rx={OUTER.rx} ry={OUTER.ry} className="ring-outer glow" />
+        <ellipse cx={CX} cy={CY} rx={OUTER.rx} ry={OUTER.ry} className="ring-outer" />
+        <ellipse cx={CX} cy={CY} rx={RING.rx} ry={RING.ry} className="ring-inner" />
+        <ellipse cx={CX} cy={CY} rx={RING.rx - 34} ry={RING.ry - 13} className="ring-dash" />
+      </svg>
 
-      {/* back wall: neon arc, light strips and stairs */}
-      <g className="backwall">
-        <path d="M120 150 Q500 -40 880 150" className="neon-arc glow" />
-        <path d="M120 150 Q500 -40 880 150" className="neon-arc" />
-        <path d="M60 196 Q500 40 940 196" className="neon-arc thin" />
-        {[0, 1, 2, 3].map((i) => (
-          <rect key={i} x={430 - i * 14} y={150 + i * 12} width={140 + i * 28} height={6} rx={2} className="stair" />
-        ))}
-      </g>
-
-      <g className="crowd">
+      {/* Each moving part is its own small layer that moves with GPU transforms only, so nothing is redrawn per frame. */}
+      <svg className="layer crowd-layer" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
         <path d={CROWD.d} className="crowd-body" />
         {CROWD.lights.map((l, i) => (
-          <circle key={i} cx={l.x} cy={l.y} r={2.2} className="phone" style={{ animationDelay: `${l.delay}s` }} />
+          <circle key={i} cx={l.x} cy={l.y} r={2.2} className={'phone' + (i % 3 === 0 ? ' lit' : '')} />
         ))}
-      </g>
+      </svg>
 
-      {/* floor and rings */}
-      <ellipse cx={CX} cy={CY + 8} rx={480} ry={196} fill="url(#sc-floor)" />
-      <ellipse cx={CX} cy={CY} rx={OUTER.rx} ry={OUTER.ry} className="ring-outer glow" />
-      <ellipse cx={CX} cy={CY} rx={OUTER.rx} ry={OUTER.ry} className="ring-outer" />
-      <ellipse cx={CX} cy={CY} rx={RING.rx} ry={RING.ry} className="ring-inner glow" />
-      <ellipse cx={CX} cy={CY} rx={RING.rx} ry={RING.ry} className="ring-inner" />
-      <ellipse cx={CX} cy={CY} rx={RING.rx - 34} ry={RING.ry - 13} className="ring-dash" />
-      <g transform={`translate(${CX} ${CY}) scale(1 0.385)`}>
-        <g className="emblem">
+      <svg className="layer ring-glow" style={{ left: CX - RING.rx - 16, top: CY - RING.ry - 16 }} width={2 * RING.rx + 32} height={2 * RING.ry + 32} viewBox={`${CX - RING.rx - 16} ${CY - RING.ry - 16} ${2 * RING.rx + 32} ${2 * RING.ry + 32}`} aria-hidden="true">
+        <ellipse cx={CX} cy={CY} rx={RING.rx} ry={RING.ry} className="ring-inner glow" />
+      </svg>
+
+      <div className="layer emblem-flat" style={{ left: CX - 72, top: CY - 72 }}>
+        <svg className="emblem" width={144} height={144} viewBox="-72 -72 144 144" aria-hidden="true">
           <circle r={70} className="emblem-c" />
           <path d="M0 -62 L14 -14 L62 0 L14 14 L0 62 L-14 14 L-62 0 L-14 -14 Z" className="emblem-star" />
           <circle r={12} className="emblem-dot" />
-        </g>
-      </g>
+        </svg>
+      </div>
 
-      {/* spotlights */}
-      <g className="beams">
-        {BEAMS.map((b, i) => (
-          <polygon key={i} points={`${b.x - 6},0 ${b.x + 6},0 ${b.to + b.w},${CY + 40} ${b.to - b.w},${CY + 40}`} className="beam" style={{ animationDelay: `${b.d}s`, transformOrigin: `${b.x}px 0px` }} />
-        ))}
-      </g>
+      {BEAMS.map((b, i) => {
+        const x0 = Math.min(b.x - 6, b.to - b.w);
+        const x1 = Math.max(b.x + 6, b.to + b.w);
+        const h = CY + 40;
+        return (
+          <svg key={i} className="layer beam" style={{ left: x0, top: 0, animationDelay: `${b.d}s`, transformOrigin: `${b.x - x0}px 0px` }} width={x1 - x0} height={h} viewBox={`${x0} 0 ${x1 - x0} ${h}`} aria-hidden="true">
+            <polygon points={`${b.x - 6},0 ${b.x + 6},0 ${b.to + b.w},${h} ${b.to - b.w},${h}`} fill="url(#sc-beam)" />
+          </svg>
+        );
+      })}
 
       {word && (
-        <text x={CX} y={300} className={'bigword ' + word.cls} textAnchor="middle" textLength={word.word.length > 6 ? 900 : undefined} lengthAdjust="spacingAndGlyphs">
-          {word.word}
-        </text>
+        <svg className="layer bigword-layer" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+          <text x={CX} y={300} className={'bigword ' + word.cls} textAnchor="middle" textLength={word.word.length > 6 ? 900 : undefined} lengthAdjust="spacingAndGlyphs">
+            {word.word}
+          </text>
+        </svg>
       )}
 
       {/* players */}
@@ -205,44 +216,79 @@ function ArenaSceneInner({ view }: { view: View }) {
         if (view.phase === 'trial' && view.nominee === p.id) cls.push('accused');
         const fc = fr?.choices[p.id];
         return (
-          <g key={p.id} className={cls.join(' ')} style={{ transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${s.toFixed(3)})` }}>
-            <ellipse cx={0} cy={0} rx={24} ry={8} className="base" />
-            <g className="pose" style={{ animationDelay: `${(p.avatar.seed % 17) / 10}s` }}>
+          <div key={p.id} className={cls.join(' ')} style={{ transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${s.toFixed(3)})` }}>
+            <svg className="fpart" {...FIG_BOX} aria-hidden="true">
+              <ellipse cx={0} cy={0} rx={24} ry={8} className="base" />
+            </svg>
+            <svg className="fpart fbody" {...FIG_BOX} style={{ animationDelay: `${-(p.avatar.seed % 17) / 10}s` }} aria-hidden="true">
               <FigureBody look={look} id={p.id} />
-            </g>
-            <circle cx={look.broad ? 21 : 18} cy={-116} r={3.2} className="spark" />
-            <g className="tag-under">
-              <text y={20} textAnchor="middle" className={'fname' + (me ? ' you' : '')}>
-                {me ? 'YOU' : p.name.length > 11 ? p.name.slice(0, 10) + '…' : p.name}
-              </text>
-              {!out && (
-                <g transform="translate(0 30)">
-                  {[0, 1, 2].map((i) => (
-                    <rect key={i} x={-13 + i * 9} y={-3} width={7} height={5} rx={1.5} className={i < p.lives ? 'life on' : 'life'} />
-                  ))}
+              <circle cx={look.broad ? 21 : 18} cy={-116} r={3.2} className="spark" />
+            </svg>
+            <svg className="fpart" {...FIG_BOX} aria-hidden="true">
+              <g className="tag-under">
+                <text y={20} textAnchor="middle" className={'fname' + (me ? ' you' : '')}>
+                  {me ? 'YOU' : p.name.length > 11 ? p.name.slice(0, 10) + '…' : p.name}
+                </text>
+                {!out && (
+                  <g transform="translate(0 30)">
+                    {[0, 1, 2].map((i) => (
+                      <rect key={i} x={-13 + i * 9} y={-3} width={7} height={5} rx={1.5} className={i < p.lives ? 'life on' : 'life'} />
+                    ))}
+                  </g>
+                )}
+              </g>
+              {e && (
+                <g className="chip" transform="translate(0 -128)">
+                  <rect x={-34} y={-14} width={68} height={22} rx={11} className={'chip-bg ' + (e.choice === 'TRUST' ? 'c-t' : e.choice === 'DEFECT' ? 'c-d' : 'c-n')} />
+                  <text y={2} textAnchor="middle" className="chip-t">
+                    {e.choice ? e.choice[0] : '—'} {e.points ? `${e.points > 0 ? '+' : ''}${e.points}` : e.livesLost ? '♥−' + e.livesLost : '0'}
+                  </text>
                 </g>
               )}
-            </g>
-            {e && (
-              <g className="chip" transform="translate(0 -128)">
-                <rect x={-34} y={-14} width={68} height={22} rx={11} className={'chip-bg ' + (e.choice === 'TRUST' ? 'c-t' : e.choice === 'DEFECT' ? 'c-d' : 'c-n')} />
-                <text y={2} textAnchor="middle" className="chip-t">
-                  {e.choice ? e.choice[0] : '—'} {e.points ? `${e.points > 0 ? '+' : ''}${e.points}` : e.livesLost ? '♥−' + e.livesLost : '0'}
-                </text>
-              </g>
-            )}
-            {fc && (
-              <g className="chip" transform="translate(0 -138)">
-                <rect x={-40} y={-15} width={80} height={24} rx={12} className={'chip-bg ' + (fc === 'SHARE' ? 'c-t' : 'c-d')} />
-                <text y={2} textAnchor="middle" className="chip-t">
-                  {fc}
-                </text>
-              </g>
-            )}
-          </g>
+              {fc && (
+                <g className="chip" transform="translate(0 -138)">
+                  <rect x={-40} y={-15} width={80} height={24} rx={12} className={'chip-bg ' + (fc === 'SHARE' ? 'c-t' : 'c-d')} />
+                  <text y={2} textAnchor="middle" className="chip-t">
+                    {fc}
+                  </text>
+                </g>
+              )}
+            </svg>
+          </div>
         );
       })}
-    </svg>
+    </Stage>
+  );
+}
+
+// One figure's drawing box, in figure units (feet at 0,0).
+const FIG_BOX = { width: 130, height: 220, viewBox: '-65 -165 130 220', style: undefined as React.CSSProperties | undefined };
+
+// A 1000 x 560 stage scaled to cover its box (like SVG "slice"), so HTML layers and SVG layers line up.
+function Stage({ className, label, children }: { className: string; label: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<{ k: number; x: number; y: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (!w || !h) return;
+      const k = Math.max(w / W, h / H);
+      setFit((f) => (f && Math.abs(f.k - k) < 1e-4 && Math.abs(f.x - (w - W * k) / 2) < 0.5 ? f : { k, x: (w - W * k) / 2, y: (h - H * k) / 2 }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className={className} role="img" aria-label={label}>
+      <div className="stage" style={fit ? { transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.k})` } : { visibility: 'hidden' }}>
+        {children}
+      </div>
+    </div>
   );
 }
 

@@ -22,7 +22,7 @@ let running = false;
 let tension = 0;
 let mood: 'play' | 'win' = 'play';
 let bus: GainNode | null = null;
-let verb: ConvolverNode | null = null;
+let verb: AudioNode[] = [];
 let verbSend: GainNode | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
 let nextChord = 0;
@@ -46,14 +46,23 @@ function newSection() {
   colour = 650 + Math.random() * 600;
 }
 
-function impulse(c: AudioContext) {
-  const len = Math.floor(c.sampleRate * 3);
-  const b = c.createBuffer(2, len, c.sampleRate);
-  for (let ch = 0; ch < 2; ch++) {
-    const d = b.getChannelData(ch);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+// A cheap 'room': two soft feedback echoes instead of a convolution reverb, to keep CPU low.
+function room(c: AudioContext, input: GainNode, out: AudioNode): AudioNode[] {
+  const nodes: AudioNode[] = [];
+  for (const [t, fb] of [[0.31, 0.5], [0.47, 0.42]] as const) {
+    const d = c.createDelay(1);
+    d.delayTime.value = t;
+    const g = c.createGain();
+    g.gain.value = fb;
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1800;
+    input.connect(d);
+    d.connect(lp).connect(g).connect(d);
+    d.connect(out);
+    nodes.push(d, g, lp);
   }
-  return b;
+  return nodes;
 }
 
 function chord(c: AudioContext, t: number, len: number) {
@@ -196,11 +205,9 @@ function start() {
   bus.gain.setValueAtTime(0, c.currentTime);
   bus.gain.linearRampToValueAtTime(0.55, c.currentTime + 3);
   bus.connect(a.out);
-  verb = c.createConvolver();
-  verb.buffer = impulse(c);
   verbSend = c.createGain();
-  verbSend.gain.value = 0.7;
-  verbSend.connect(verb).connect(bus);
+  verbSend.gain.value = 0.45;
+  verb = room(c, verbSend, bus);
   newSection();
   chordNo = 0;
   nextChord = c.currentTime + 0.2;
@@ -217,7 +224,7 @@ function stop() {
   const b = bus;
   const v = verb;
   bus = null;
-  verb = null;
+  verb = [];
   verbSend = null;
   if (a && b) {
     const t = a.ctx.currentTime;
@@ -226,7 +233,7 @@ function stop() {
     b.gain.linearRampToValueAtTime(0, t + 1.2);
     setTimeout(() => {
       b.disconnect();
-      v?.disconnect();
+      for (const n of v) n.disconnect();
     }, 1500);
   }
 }
