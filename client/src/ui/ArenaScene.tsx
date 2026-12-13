@@ -154,11 +154,6 @@ function ArenaSceneInner({ view }: { view: View }) {
             <rect key={i} x={430 - i * 14} y={150 + i * 12} width={140 + i * 28} height={6} rx={2} className="stair" />
           ))}
         </g>
-        <ellipse cx={CX} cy={CY + 8} rx={480} ry={196} fill="url(#sc-floor)" />
-        <ellipse cx={CX} cy={CY} rx={OUTER.rx} ry={OUTER.ry} className="ring-outer glow" />
-        <ellipse cx={CX} cy={CY} rx={OUTER.rx} ry={OUTER.ry} className="ring-outer" />
-        <ellipse cx={CX} cy={CY} rx={RING.rx} ry={RING.ry} className="ring-inner" />
-        <ellipse cx={CX} cy={CY} rx={RING.rx - 34} ry={RING.ry - 13} className="ring-dash" />
       </svg>
 
       {/* Each moving part is its own small layer that moves with GPU transforms only, so nothing is redrawn per frame. */}
@@ -167,6 +162,14 @@ function ArenaSceneInner({ view }: { view: View }) {
         {CROWD.lights.map((l, i) => (
           <circle key={i} cx={l.x} cy={l.y} r={2.2} className={'phone' + (i % 3 === 0 ? ' lit' : '')} />
         ))}
+      </svg>
+
+      <svg className="layer" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        <ellipse cx={CX} cy={CY + 8} rx={480} ry={196} fill="url(#sc-floor)" />
+        <ellipse cx={CX} cy={CY} rx={OUTER.rx} ry={OUTER.ry} className="ring-outer glow" />
+        <ellipse cx={CX} cy={CY} rx={OUTER.rx} ry={OUTER.ry} className="ring-outer" />
+        <ellipse cx={CX} cy={CY} rx={RING.rx} ry={RING.ry} className="ring-inner" />
+        <ellipse cx={CX} cy={CY} rx={RING.rx - 34} ry={RING.ry - 13} className="ring-dash" />
       </svg>
 
       <svg className="layer ring-glow" style={{ left: CX - RING.rx - 16, top: CY - RING.ry - 16 }} width={2 * RING.rx + 32} height={2 * RING.ry + 32} viewBox={`${CX - RING.rx - 16} ${CY - RING.ry - 16} ${2 * RING.rx + 32} ${2 * RING.ry + 32}`} aria-hidden="true">
