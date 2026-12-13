@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ogTopScores, type BoardRow } from '../og.ts';
 import { Avatar, Logo } from '../ui/bits.tsx';
 import { IdleArena } from '../ui/ArenaScene.tsx';
 import { makeAvatar, cleanName, cleanRoomCode } from '../../../shared/room.ts';
@@ -204,14 +205,46 @@ export function HowToPlay({ onBack }: { onBack: () => void }) {
 export function Leaderboard({ serverOk, onBack }: { serverOk: boolean | null; onBack: () => void }) {
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchLeaderboard>> | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [og, setOg] = useState<BoardRow[] | null>(null);
   useEffect(() => {
-    if (serverOk === false) return setErr('The global leaderboard lives on the game server, which is not reachable from this page.');
+    void ogTopScores().then(setOg);
+  }, []);
+  useEffect(() => {
+    if (serverOk === false) return setErr('The online-room leaderboard lives on the game server, which is not reachable from this page.');
     fetchLeaderboard()
       .then(setData)
       .catch(() => setErr('The leaderboard could not be loaded right now.'));
   }, [serverOk]);
   return (
     <div className="panel">
+      {og && (
+        <>
+          <h2>Best scores on OpenGame</h2>
+          <p className="muted">Your best score from any match, practice and daily challenge included.</p>
+          {og.length === 0 ? (
+            <p className="note">No scores yet. Finish a match to post the first one.</p>
+          ) : (
+            <table className="board">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Player</th>
+                  <th>Best</th>
+                </tr>
+              </thead>
+              <tbody>
+                {og.map((r) => (
+                  <tr key={r.rank}>
+                    <td>{r.rank}</td>
+                    <td>{r.name}</td>
+                    <td>{r.score}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
       <h2>Global leaderboard</h2>
       <p className="muted">Online matches with at least 4 real players count. Bots never count.</p>
       {err && <p className="note">{err}</p>}

@@ -5,6 +5,7 @@ import { connectOnline, serverAvailable, startPractice, type ConnState, type Gam
 import { dailySeed, loadProfile, loadSession, saveProfile, saveSession, todayKey, type Profile } from './profile.ts';
 import { setSound, unlockAudio, sfx } from './sound.ts';
 import { music } from './music.ts';
+import { ogInviteCode, ogInviteLink, ogSubmitScore } from './og.ts';
 import { Home, HowToPlay, JoinRoom, Leaderboard, NameEntry, Stats } from './screens/Menus.tsx';
 import { GameScreen } from './screens/Game.tsx';
 
@@ -41,9 +42,14 @@ export function App() {
   // first load: invite links, server check, and picking up a match after a refresh
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const invited = cleanRoomCode(params.get('room'));
+    let invited = cleanRoomCode(params.get('room'));
     if (invited) setJoinCode(invited);
-    serverAvailable().then(async (ok) => {
+    Promise.all([serverAvailable(), ogInviteCode()]).then(async ([ok, ogCode]) => {
+      // OpenGame invite links carry the room as ?join=CODE
+      if (!invited && cleanRoomCode(ogCode)) {
+        invited = cleanRoomCode(ogCode);
+        setJoinCode(invited!);
+      }
       setServerOk(ok);
       if (!ok) return;
       const s = loadSession();
@@ -122,6 +128,7 @@ export function App() {
     recorded.current = key;
     const me = view.summary.ranking.find((r) => r.id === view.you);
     if (!me) return;
+    void ogSubmitScore(me.score, { mode: view.daily ? 'daily' : game.mode, place: me.place });
     const won = view.summary.champion === view.you;
     const fr = view.finalResult;
     update((p) => {
@@ -170,7 +177,7 @@ export function App() {
     setTimeout(() => setToast(null), 2600);
   }
 
-  const inviteUrl = view && game?.mode === 'online' ? `${location.origin}${location.pathname}?room=${view.roomCode}` : null;
+  const inviteUrl = view && game?.mode === 'online' ? ogInviteLink(view.roomCode) ?? `${location.origin}${location.pathname}?room=${view.roomCode}` : null;
 
   return (
     <div className="app" onPointerDown={() => (unlockAudio(), music.kick())}>
