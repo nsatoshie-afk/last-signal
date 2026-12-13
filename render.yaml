@@ -1,0 +1,16 @@
+# Optional: Render blueprint for the online server (free web service).
+services:
+  - type: web
+    name: the-last-signal
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.23.0"
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: DATA_DIR
+        value: ./data
