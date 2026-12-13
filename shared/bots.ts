@@ -62,8 +62,6 @@ export function botVote(bot: PlayerState, view: View, rng: Rng): Choice {
 
 export function botAct(room: Room, bot: PlayerState, view: View, rng: Rng): void {
   if (view.phase === 'voting') {
-    // a bot occasionally freezes, like people do
-    if (rng.chance(0.03)) return;
     room.vote(bot.id, botVote(bot, view, rng));
   } else if (view.phase === 'nominate') {
     const others = view.players.filter((p) => p.alive && p.id !== bot.id);
