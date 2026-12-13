@@ -413,3 +413,11 @@ test('practice: a knocked-out player can fast forward, online rooms cannot', () 
   assert.ok(a.ok);
   assert.equal(online.room.setSpeed(a.player.id, 3).ok, false);
 });
+
+test('a room holds at most 16 players, matching OpenGame', () => {
+  const { room } = makeRoom();
+  for (let i = 0; i < 16; i++) assert.ok(room.join(`Player${i}`).ok);
+  const extra = room.join('LateComer');
+  assert.equal(extra.ok, false);
+  assert.match((extra as { error: string }).error, /full \(16 players\)/);
+});

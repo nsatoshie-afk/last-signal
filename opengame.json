@@ -1,7 +1,7 @@
 {
   "title": "The Last Signal",
   "tagline": "Read the crowd. Trust or defect. Be the last signal standing.",
-  "description": "A social survival game for 4 to 20 players. Each round is secretly CONSENSUS or FRACTURE: vote TRUST or DEFECT in 10 seconds, side with the crowd or betray it, and keep your 3 lives. Special rounds, a sacrifice trial and a final SHARE or STEAL betrayal decide the last signal. Practice against labelled bots or take the daily challenge.",
+  "description": "A social survival game for 4 to 16 players. Each round is secretly CONSENSUS or FRACTURE: vote TRUST or DEFECT in 10 seconds, side with the crowd or betray it, and keep your 3 lives. Special rounds, a sacrifice trial and a final SHARE or STEAL betrayal decide the last signal. Practice against labelled bots or take the daily challenge.",
   "kind": "game",
   "controls": ["keyboard", "mouse"],
   "players": "single",

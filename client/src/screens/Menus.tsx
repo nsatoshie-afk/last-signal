@@ -71,7 +71,7 @@ export function Home(p: {
         {p.serverOk === null && <span className="dot wait" />}
         {p.serverOk === true && (
           <>
-            <span className="dot ok" /> Online rooms are open: 4 to 20 real players.
+            <span className="dot ok" /> Online rooms are open: 4 to 16 real players.
           </>
         )}
         {p.serverOk === false && (

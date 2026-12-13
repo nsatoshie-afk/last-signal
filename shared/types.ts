@@ -140,5 +140,5 @@ export interface View {
 }
 
 export const MIN_PLAYERS = 4;
-export const MAX_PLAYERS = 20;
+export const MAX_PLAYERS = 16; // OpenGame allows up to 16 players per room
 export const START_LIVES = 3;

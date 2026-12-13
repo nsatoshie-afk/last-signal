@@ -2,7 +2,7 @@
 
 **READ THE CROWD. TRUST YOUR INSTINCT. SURVIVE THE SIGNAL.**
 
-A multiplayer psychological strategy game for 4 to 20 players in the browser. Every round a signal and a clue appear, and everyone secretly votes **TRUST** or **DEFECT**. The round is secretly **CONSENSUS** (the majority wins) or **FRACTURE** (the minority wins). You only find out after the vote. Three lives each. The last two face the **Final Betrayal**: share the win, or steal it.
+A multiplayer psychological strategy game for 4 to 16 players in the browser. Every round a signal and a clue appear, and everyone secretly votes **TRUST** or **DEFECT**. The round is secretly **CONSENSUS** (the majority wins) or **FRACTURE** (the minority wins). You only find out after the vote. Three lives each. The last two face the **Final Betrayal**: share the win, or steal it.
 
 No accounts, no install, no payments. Matches last about 3 to 8 minutes.
 
@@ -10,7 +10,7 @@ No accounts, no install, no payments. Matches last about 3 to 8 minutes.
 
 - **Play now**: a practice match against bots that runs entirely in your browser. Bots are always marked BOT, and they only ever appear in practice.
 - **Daily challenge**: a practice match with the same seeded setup for everyone that day. Your best score is kept in your browser.
-- **Online rooms**: create a room, share the 5-letter code or the invite link, and play with 4 to 20 real people. These need the game server below.
+- **Online rooms**: create a room, share the 5-letter code or the invite link, and play with 4 to 16 real people. These need the game server below.
 
 ## Rules
 
