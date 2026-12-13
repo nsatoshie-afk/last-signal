@@ -91,3 +91,8 @@ export const sfx = {
     tone(165, 1.4, { type: 'sine', vol: 0.1, attack: 0.3 });
   },
 };
+
+/** For the background music: the shared audio context and output, once sound is unlocked. */
+export function audioOut(): { ctx: AudioContext; out: GainNode } | null {
+  return ctx && master ? { ctx, out: master } : null;
+}

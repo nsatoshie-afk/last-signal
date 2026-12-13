@@ -35,7 +35,7 @@ Keys: `T` trust, `D` defect, `S` share, `X` steal, `1` `2` `3` frequencies.
 
 - `shared/`: the whole game as a transport-free state machine (`room.ts`), plus clues, bots and a seeded random generator. The server runs it for online rooms and the browser runs the same code for practice, so both play by identical rules.
 - `server/`: Node, Express and Socket.IO. The server owns every timer, round type, vote and score. It never sends the round type before the reveal, and other players' votes stay hidden until everyone has locked in. Every message is validated, actions are rate limited, and connections are only accepted from the exact origins you allow. A JSON file (written atomically) keeps the global leaderboard, and only online matches with 4 or more real players count.
-- `client/`: React and TypeScript with Vite, custom CSS, SVG logo and avatars, and sounds made with WebAudio, so there are no external assets. The first frame draws without a network connection.
+- `client/`: React and TypeScript with Vite, custom CSS, SVG logo and avatars, and sounds and background music made live with WebAudio (ambient pads and slow strings that change as you play and build tension in later rounds), so there are no external assets. The first frame draws without a network connection.
 
 Reconnects: your seat is held by a token in your browser. A refresh or a dropped connection puts you straight back into the match. Players who are offline during a vote lose that vote's life as normal, and in the final they count as SHARE.
 

@@ -4,6 +4,7 @@ import { cleanRoomCode } from '../../shared/room.ts';
 import { connectOnline, serverAvailable, startPractice, type ConnState, type Game } from './net.ts';
 import { dailySeed, loadProfile, loadSession, saveProfile, saveSession, todayKey, type Profile } from './profile.ts';
 import { setSound, unlockAudio, sfx } from './sound.ts';
+import { music } from './music.ts';
 import { Home, HowToPlay, JoinRoom, Leaderboard, NameEntry, Stats } from './screens/Menus.tsx';
 import { GameScreen } from './screens/Game.tsx';
 
@@ -32,7 +33,10 @@ export function App() {
     });
   }, []);
 
-  useEffect(() => setSound(profile.sound), [profile.sound]);
+  useEffect(() => {
+    setSound(profile.sound);
+    music.enable(profile.sound);
+  }, [profile.sound]);
 
   // first load: invite links, server check, and picking up a match after a refresh
   useEffect(() => {
@@ -81,6 +85,7 @@ export function App() {
 
   async function go(what: After, prof = profile, code?: string) {
     unlockAudio();
+    music.kick();
     setError(null);
     if (!prof.name) {
       setAfter(what);
@@ -168,7 +173,7 @@ export function App() {
   const inviteUrl = view && game?.mode === 'online' ? `${location.origin}${location.pathname}?room=${view.roomCode}` : null;
 
   return (
-    <div className="app" onPointerDown={unlockAudio}>
+    <div className="app" onPointerDown={() => (unlockAudio(), music.kick())}>
       <div className="bg-grid" aria-hidden="true" />
       {screen === 'home' && (
         <Home

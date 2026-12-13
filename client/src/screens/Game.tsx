@@ -7,6 +7,7 @@ import { Bust, FigureBody, lookFor } from '../ui/Figure.tsx';
 import { ShareRow, gameUrl } from '../ui/Share.tsx';
 import type { ConnState, Game } from '../net.ts';
 import { sfx } from '../sound.ts';
+import { music } from '../music.ts';
 
 const PHASE_TOTAL: Record<string, number> = {
   briefing: DEFAULT_TIMINGS.briefing,
@@ -32,6 +33,7 @@ type Act = (f: () => Promise<any>) => void;
 export function GameScreen(p: { game: Game; view: View; conn: ConnState; sound: boolean; onSound: () => void; onLeave: () => void; onShare: (text: string) => void; inviteUrl: string | null }) {
   const { view, game } = p;
   const [err, setErr] = useState<string | null>(null);
+  useMusicMood(view);
   const act: Act = async (f) => {
     const r = await f();
     setErr(r.ok ? null : r.error || 'That did not work.');
@@ -754,4 +756,22 @@ function usePhaseSounds(view: View) {
       prev.current = { phase: view.phase, round: view.round, lives: me.lives, alive: me.alive };
     } else prev.current = { ...p, phase: view.phase, round: view.round };
   }, [view.phase, view.round, me?.lives, me?.alive]);
+}
+
+// Background music follows the match: calm in the lobby, more tension each round,
+// a little more in special rounds and as players drop, most in the final, a warm resolve at the end.
+function useMusicMood(view: View) {
+  const alive = view.players.filter((p) => p.alive).length;
+  const total = Math.max(1, view.players.length);
+  let t = 0;
+  let mood: 'play' | 'win' = 'play';
+  if (view.phase === 'lobby') t = 0.05;
+  else if (view.phase === 'ended') mood = 'win';
+  else if (view.phase === 'final' || view.phase === 'finalVoting' || view.phase === 'finalReveal') t = 1;
+  else {
+    t = Math.min(0.85, 0.1 + (view.round / 12) * 0.6 + (1 - alive / total) * 0.2);
+    if (view.special !== 'NONE') t = Math.min(0.9, t + 0.12);
+  }
+  useEffect(() => music.setTension(t, mood), [t, mood]);
+  useEffect(() => () => music.setTension(0.05, 'play'), []);
 }
